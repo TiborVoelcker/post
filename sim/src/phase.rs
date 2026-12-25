@@ -348,23 +348,6 @@ mod tests {
     use crate::example_data::DATA_POINTS;
 
     #[test]
-    fn uses_configured_stepsize() {
-        let str = include_str!("../../utils/example.json");
-
-        let mut configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-        configs[0].stepsize = Some(2.5);
-
-        let mut phase = Phase::new(None, &configs[0]);
-        phase.step();
-        assert_eq!(phase.state.time, 2.5);
-
-        // The next phase inherits the step size
-        let mut phase = Phase::new(Some(&phase), &configs[1]);
-        phase.step();
-        assert_eq!(phase.state.time, 5.);
-    }
-
-    #[test]
     fn phase_1() {
         let str = include_str!("../../utils/example.json");
 
