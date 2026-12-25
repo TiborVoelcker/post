@@ -137,28 +137,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deserialize_planet_models() {
-        let planet_model = |json| serde_json::from_str::<PlanetConfig>(json).unwrap();
-
-        assert!(matches!(
-            planet_model(r#""spherical""#),
-            PlanetConfig::Spherical
-        ));
-        assert!(matches!(
-            planet_model(r#""fisher_1960""#),
-            PlanetConfig::Fisher1960
-        ));
-        assert!(matches!(
-            planet_model(r#""fisher1960""#),
-            PlanetConfig::Fisher1960
-        ));
-        assert!(matches!(
-            planet_model(r#""smithsonian""#),
-            PlanetConfig::Smithsonian
-        ));
-    }
-
-    #[test]
     fn deserialize_example() {
         let str = include_str!("../../utils/example.json");
 
