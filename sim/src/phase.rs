@@ -31,8 +31,8 @@ pub struct Phase {
     atmosphere: Atmosphere,
     /// The attracting planet.
     planet: Planet,
-    /// Defines the launch frame. The array consists of the geocentric
-    /// latitude, longitude and azimuth in rad.
+    /// Defines the launch frame. The array consists of the geodetic latitude,
+    /// longitude and azimuth in rad.
     launch: [f64; 3],
     /// The integrator used to integrate the equations of motion.
     integrator: Integrator,
@@ -308,6 +308,15 @@ impl Phase {
     ///
     /// Only the first phase will be initialized. The function initializes the
     /// launch frame and sets the state position and velocity.
+    ///
+    /// The launch frame uses the geodetic latitude, so that its x-axis is the
+    /// local vertical (see [3, p. III-3]). The position uses the geocentric
+    /// latitude (see [3, eq. VI-4 f.]).
+    ///
+    /// __Attention:__ [3, eq. VI-4] calculates the geocentric latitude with
+    /// `atan(k^2 * tan(lat))`. This is only correct for `k = R_P / R_E`, while
+    /// [3, eq. IV-1] defines `k = (R_E / R_P)^2`. The latter is used here, so
+    /// the geocentric latitude is `atan(tan(lat) / k)`.
     pub fn init(&mut self, config: &InitConfig) -> &mut Self {
         let (lat, long, az) = (
             config.latitude.to_radians(),
@@ -317,14 +326,14 @@ impl Phase {
 
         let k = (self.planet.equatorial_radius / self.planet.polar_radius).powi(2);
 
-        let geocentric_lat = f64::atan(k.powi(2) * lat.tan());
+        let geocentric_lat = f64::atan(lat.tan() / k);
 
-        self.launch = [geocentric_lat, long, az];
+        self.launch = [lat, long, az];
 
         let distance_to_surface =
             self.planet.equatorial_radius / f64::sqrt(1. + (k - 1.) * geocentric_lat.sin().powi(2));
 
-        self.state.position = distance_to_surface
+        self.state.position = (distance_to_surface + config.altitude)
             * vector![
                 geocentric_lat.cos() * long.cos(),
                 geocentric_lat.cos() * long.sin(),
@@ -342,9 +351,10 @@ impl Phase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assert_almost_eq_rel;
-    use crate::config::SteeringConfig;
+    use crate::config::{PlanetConfig, SteeringConfig};
     use crate::example_data::DATA_POINTS;
+    use crate::transformations::inertial_to_launch;
+    use crate::{assert_almost_eq_abs, assert_almost_eq_rel};
 
     #[test]
     fn phase_1() {
@@ -404,5 +414,39 @@ mod tests {
         assert_almost_eq_rel!(phase.state.mass, DATA_POINTS[3].mass, 0.001);
         assert_almost_eq_rel!(vec phase.state.position, DATA_POINTS[3].position, 0.001);
         assert_almost_eq_rel!(vec phase.state.velocity, DATA_POINTS[3].velocity, 0.001);
+    }
+
+    #[test]
+    fn init_on_oblate_planet() {
+        let config = InitConfig {
+            latitude: 28.5,
+            longitude: 279.4,
+            azimuth: 90.,
+            altitude: 5000.,
+        };
+
+        let mut phase = Phase {
+            planet: Planet::update_with_config(&PlanetConfig::Fisher1960),
+            ..Default::default()
+        };
+
+        // On the surface, the launch frame's x-axis is normal to the ellipsoid
+        phase.init(&InitConfig {
+            altitude: 0.,
+            ..config
+        });
+        let (a, b) = (phase.planet.equatorial_radius, phase.planet.polar_radius);
+        let normal = phase
+            .state
+            .position
+            .component_div(&vector![a * a, a * a, b * b])
+            .normalize();
+        let [lat, long, az] = phase.launch;
+        let vertical = inertial_to_launch(lat, long, az) * normal;
+        assert_almost_eq_abs!(vec vertical, Vector3::<f64>::x(), 1e-9);
+        assert_almost_eq_abs!(phase.planet.altitude(phase.state.position), 0., 1e-6);
+
+        phase.init(&config);
+        assert_almost_eq_abs!(phase.planet.altitude(phase.state.position), 5000., 1e-6);
     }
 }

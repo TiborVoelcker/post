@@ -9,7 +9,7 @@ use nalgebra::{matrix, Rotation3};
 
 /// Calculates the transformation matrix from inertial frame to the launch frame.
 ///
-/// Uses the geocentric latitude, longitude and azimuth in rad.
+/// Uses the geodetic latitude, longitude and azimuth in rad.
 pub fn inertial_to_launch(lat: f64, long: f64, az: f64) -> Rotation3<f64> {
     Rotation3::from_matrix(&matrix![
                                        lat.cos()*long.cos(),                                lat.cos()*long.sin(),           lat.sin();
@@ -29,9 +29,9 @@ pub fn launch_to_body(roll: f64, yaw: f64, pitch: f64) -> Rotation3<f64> {
     ])
 }
 
-/// Calculates the transformation matrix from launch frame to body frame.
+/// Calculates the transformation matrix from inertial frame to body frame.
 ///
-/// Uses the launch geocentric latitude, longitude and azimuth in rad, as well as the
+/// Uses the launch geodetic latitude, longitude and azimuth in rad, as well as the
 /// euler angles in rad in the order: Roll, Yaw, Pitch.
 ///
 /// This function calls [`launch_to_body`] and [`inertial_to_launch`].
