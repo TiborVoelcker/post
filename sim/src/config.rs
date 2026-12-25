@@ -131,6 +131,9 @@ pub struct PhaseConfig {
     pub max_acceleration: Option<f64>,
     /// Default integrator step size in sec.
     pub stepsize: Option<f64>,
+    /// Maximum simulation time in sec. The simulation is aborted if a phase
+    /// does not reach its end criterion before.
+    pub max_time: Option<f64>,
     /// The variable and its target value to end the phase.
     pub end_criterion: Option<(StateVariable, f64)>,
 }

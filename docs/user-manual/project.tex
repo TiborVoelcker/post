@@ -99,6 +99,11 @@ current phase. If the specified value is reached (within a margin), the phase
 is terminated. If the simulation overshot the termination condition, it will
 compute a smaller time step and redo the simulation step.
 
+A termination condition which was already passed before the phase started only
+terminates the phase if the simulation variable returns to the specified value.
+If the condition is not reached before the maximum simulation time
+(\json{"max_time"}), the simulation is aborted.
+
 \subsubsection{Coordinate Frames}\label{coordinate-frames}
 
 There are 4 coordinate frames used. These are the inertial frame,
@@ -449,6 +454,7 @@ inherit from:
        "pitch": [ "time", [ 0, 0, 0 ] ]  // in $\text{°}$
      },
      "stepsize": 1, // in s
+     "max_time": 100000, // in s
      "end_criterion": [ "time", 0 ]
    },
    { ... },
@@ -808,8 +814,6 @@ To read more about the code of the project, visit the
   \item Unspecified behavior for negative altitudes
   \item Unspecified behavior or crashing for invalid configuration (e.g.~zero
         mass)
-  \item Unlimited simulation duration if end condition is never reached (or was
-        reached before event started)
   \item Thrust is generated even when propellant was consumed
   \item Bad performance due to writing to stdout, unnecessary cloning or passing
         by value

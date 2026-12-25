@@ -18,6 +18,9 @@ use crate::transformations::{inertial_to_body, inertial_to_planet};
 use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
 
+/// Maximum number of tries to hit the target value of the end criterion.
+const MAX_TARGET_TRIES: usize = 100;
+
 /// Represents a phase.
 #[derive(Debug, Clone)]
 pub struct Phase {
@@ -38,15 +41,12 @@ pub struct Phase {
     integrator: Integrator,
     /// The specified maximum acceleration allowed in m/s^2.
     max_acceleration: f64,
-    /// The step size of the current time step in sec.
-    /// It is adjusted at the end of a phase to satisfy the end criterion.
-    stepsize: f64,
     /// The specified time step size in sec.
-    base_stepsize: f64,
+    stepsize: f64,
+    /// The specified maximum simulation time in sec.
+    max_time: f64,
     /// The variable and its target value to end the current phase.
     end_criterion: (StateVariable, f64),
-    /// The number of tries to hit the target value.
-    end_criterion_tries: usize,
     /// Whether the current phase has ended.
     pub ended: bool,
 }
@@ -125,68 +125,100 @@ impl Phase {
         state
     }
 
-    /// Estimates the time until the target value is reached.
-    ///
-    /// It does this by estimating the derivative of the cost function (meaning
-    /// the difference between current and target value) using the change over
-    /// the last timestep.
-    fn time_to_go(&self, old_state: &State, new_state: &State) -> f64 {
-        let y_t = self.end_criterion.0.get_value(old_state) - self.end_criterion.1;
-        let y_t_1 = self.end_criterion.0.get_value(new_state) - self.end_criterion.1;
-        let dt = self.stepsize;
-
-        -y_t * dt / (y_t_1 - y_t)
+    /// Difference between the current and the target value of the end criterion.
+    fn distance_to_target(&self, state: &State) -> f64 {
+        self.end_criterion.0.get_value(state) - self.end_criterion.1
     }
 
-    /// Checks whether the target value was overshot
+    /// Checks whether the target value is reached within the tolerance.
+    fn target_is_reached(&self, state: &State) -> bool {
+        self.distance_to_target(state).abs() < 1e-3
+    }
+
+    /// Integrates the equations of motion for one time step, starting from the
+    /// current state.
+    fn integrate(&self, stepsize: f64) -> State {
+        self.integrator
+            .step(|state| self.system(state), &self.state, stepsize)
+    }
+
+    /// Finds the state where the target value is reached.
     ///
-    /// It checks whether the value is increasing or decreasing over the last
-    /// time step and then checks whether the current value is above or below
-    /// the target value.
-    fn event_is_active(&self, old_state: &State, new_state: &State) -> bool {
-        if self.end_criterion.0.get_value(new_state) < self.end_criterion.0.get_value(old_state) {
-            // Function is going down, so check if function < target
-            self.end_criterion.0.get_value(new_state) < self.end_criterion.1
-        } else {
-            // Function is going up, check if function > target
-            self.end_criterion.0.get_value(new_state) > self.end_criterion.1
+    /// The target value must lie between the values of the current state and of
+    /// `overshot`, which is one time step ahead. The time step is repeated with
+    /// smaller step sizes, always starting from the current state.
+    ///
+    /// The step size is estimated by linear interpolation between the closest
+    /// known states before and after the target, according to [3, eq. VI-1]. If
+    /// the estimate repeatedly lands on the same side of the target, the
+    /// distance on the other side is halved, which moves the next estimate
+    /// closer to it (Illinois algorithm).
+    fn find_target(&self, overshot: &State) -> State {
+        // Step size and distance to the target
+        let mut before = (0., self.distance_to_target(&self.state));
+        let mut after = (self.stepsize, self.distance_to_target(overshot));
+        let mut last_was_before = None;
+
+        for _ in 0..MAX_TARGET_TRIES {
+            let stepsize = before.0 - before.1 * (after.0 - before.0) / (after.1 - before.1);
+            let state = self.integrate(stepsize);
+
+            if self.target_is_reached(&state) {
+                return state;
+            }
+
+            let distance = self.distance_to_target(&state);
+            let is_before = distance.signum() == before.1.signum();
+            if is_before {
+                before = (stepsize, distance);
+                if last_was_before == Some(true) {
+                    after.1 /= 2.;
+                }
+            } else {
+                after = (stepsize, distance);
+                if last_was_before == Some(false) {
+                    before.1 /= 2.;
+                }
+            }
+            last_was_before = Some(is_before);
         }
+
+        panic!("Could not find zero crossing of event")
     }
 
     /// Does one integration step.
     ///
-    /// It integrates the equations of motion for one time step. Then, it
-    /// checks whether the end criterion is satisfied. If it is, the phase has
-    /// ended.
-    /// If the last time step overshot the target (checked with
-    /// [`Phase::event_is_active`]), the time step is discarded and a new step
-    /// size is calculated with [`Phase::time_to_go`].
-    /// Otherwise it will simply do another time step until one of the above
-    /// occurs.
+    /// It integrates the equations of motion for one time step. If the target
+    /// value of the end criterion was crossed during the time step, the step is
+    /// shortened to end at the target (see [`Phase::find_target`]), and the
+    /// phase has ended.
+    ///
+    /// A target value which was already passed before the phase started is only
+    /// reached if the variable returns to it.
     pub fn step(&mut self) {
         if self.ended {
             panic!("Phase already has ended")
         }
 
-        let state = self
-            .integrator
-            .step(|state| self.system(state), &self.state, self.stepsize);
-
-        if (self.end_criterion.0.get_value(&state) - self.end_criterion.1).abs() < 1e-3 {
-            // We found a good last stepsize. Phase has ended.
+        if self.target_is_reached(&self.state) {
             self.ended = true;
-            self.state = state;
-        } else if self.event_is_active(&self.state, &state) {
-            // The stepsize was too big, try again.
-            if self.end_criterion_tries > 20 {
-                panic!("Could not find zero crossing of event")
-            }
+            return;
+        }
 
-            self.stepsize = self.time_to_go(&self.state, &state);
-            self.end_criterion_tries += 1;
-        } else {
-            // Normal step, still more steps to go.
-            self.state = state;
+        let mut state = self.integrate(self.stepsize);
+
+        if self.distance_to_target(&self.state) * self.distance_to_target(&state) < 0. {
+            state = self.find_target(&state);
+        }
+
+        self.ended = self.target_is_reached(&state);
+        self.state = state;
+
+        if !self.ended && self.state.time > self.max_time {
+            panic!(
+                "Phase did not reach its end criterion before the max. time of {} s",
+                self.max_time
+            )
         }
     }
 
@@ -226,9 +258,8 @@ impl Default for Phase {
             atmosphere: Atmosphere::default(),
             integrator: Integrator::RK4,
             stepsize: 1.,
-            base_stepsize: 1.,
+            max_time: 1e5,
             end_criterion: (StateVariable::TimeSinceEvent, 0.),
-            end_criterion_tries: 0,
             ended: false,
         }
     }
@@ -274,7 +305,10 @@ impl Phase {
             phase.steering.update_with_config(config);
         }
         if let Some(config) = config.stepsize {
-            phase.base_stepsize = config;
+            phase.stepsize = config;
+        }
+        if let Some(config) = config.max_time {
+            phase.max_time = config;
         }
         if let Some(config) = config.end_criterion {
             phase.end_criterion = config;
@@ -295,14 +329,11 @@ impl Phase {
     /// Reset the phase.
     ///
     /// It will set the time since last event to zero, initialize the steering
-    /// with [`Steering::init`], resets the step size, resets the tries
-    /// to reach the end criterion and sets `ended` to false.
+    /// with [`Steering::init`] and sets `ended` to false.
     fn reset(&mut self) {
         self.state.time_since_event = 0.;
-        self.stepsize = self.base_stepsize;
         self.steering.init(self.state.euler_angles);
         self.ended = false;
-        self.end_criterion_tries = 0;
     }
 
     /// Initialize the phase.
@@ -362,6 +393,53 @@ mod tests {
         let mut phase = Phase::new(Some(&phase), &configs[1]);
         phase.step();
         assert_eq!(phase.state.time, 5.);
+    }
+
+    /// Runs the first phase of the example, which ends at 15 s while climbing
+    /// through 284 m. Then it creates a second phase with the given end
+    /// criterion, a maximum time of 100 s and the engines shut off if `coast`.
+    fn second_phase(end_criterion: (StateVariable, f64), coast: bool) -> Phase {
+        let str = include_str!("../../utils/example.json");
+        let mut configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+
+        let mut phase = Phase::new(None, &configs[0]);
+        phase.run();
+
+        configs[1].end_criterion = Some(end_criterion);
+        configs[1].max_time = Some(100.);
+        if coast {
+            configs[1].vehicle = serde_json::from_str(r#"{"engines": []}"#).unwrap();
+        }
+        Phase::new(Some(&phase), &configs[1])
+    }
+
+    #[test]
+    fn ends_when_falling_back_to_target() {
+        let mut phase = second_phase((StateVariable::Altitude, 100.), true);
+        phase.run();
+
+        assert_almost_eq_rel!(phase.state.altitude, 100_f64, 1e-5);
+        assert!(phase.state.time > 15.);
+        // Velocity points towards the ground
+        assert!(
+            phase
+                .state
+                .velocity_planet
+                .dot(&phase.state.position_planet)
+                < 0.
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "did not reach its end criterion")]
+    fn target_passed_before_phase_is_not_reached() {
+        second_phase((StateVariable::Time, 10.), false).run();
+    }
+
+    #[test]
+    #[should_panic(expected = "did not reach its end criterion")]
+    fn constant_criterion_is_not_reached() {
+        second_phase((StateVariable::PropellantMass, 0.), true).run();
     }
 
     #[test]
