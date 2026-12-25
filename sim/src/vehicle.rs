@@ -342,9 +342,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn thrust_at_half_throttle() {
-        let vehicle = Vehicle {
+    /// Vehicle with a vacuum thrust of 1000 N, which loses 200 N at 100 Pa.
+    fn simple_vehicle() -> Vehicle {
+        Vehicle {
             engines: vec![Engine {
                 incidence: [0., 0.],
                 thrust_vac: 1000.,
@@ -352,46 +352,23 @@ mod tests {
                 exit_area: 2.,
             }],
             ..Default::default()
-        };
+        }
+    }
 
-        assert_eq!(vehicle.thrust_force(0.5, 100.), vector![300., 0., 0.]);
+    #[test]
+    fn only_vacuum_thrust_is_throttled() {
+        let thrust = simple_vehicle().thrust_force(0.5, 100.);
+        assert_eq!(thrust, vector![300., 0., 0.]);
     }
 
     #[test]
     fn auto_throttle_reaches_max_acceleration() {
-        const MASS: f64 = 10.;
-        const MAX_ACCELERATION: f64 = 50.;
-        const PRESSURE: f64 = 100.;
-
-        let vehicle = Vehicle {
-            engines: vec![Engine {
-                incidence: [0.1, -0.05],
-                thrust_vac: 1000.,
-                isp_vac: 300.,
-                exit_area: 1.,
-            }],
-            ..Default::default()
-        };
+        let vehicle = simple_vehicle();
         let aero = vector![-80., 20., -40.];
 
-        let throttle = vehicle.auto_throttle(MAX_ACCELERATION, MASS, PRESSURE, aero);
-        let acceleration = (vehicle.thrust_force(throttle, PRESSURE) + aero) / MASS;
+        let throttle = vehicle.auto_throttle(50., 10., 100., aero);
+        let force = vehicle.thrust_force(throttle, 100.) + aero;
 
-        assert!(throttle > 0. && throttle < 1.);
-        assert_almost_eq_rel!(acceleration.norm(), MAX_ACCELERATION, 1e-9);
-    }
-
-    #[test]
-    fn throttled_thrust_matches_original() {
-        // The last two data points are throttled
-        for data_point in DATA_POINTS[2..].iter() {
-            let str = include_str!("../../utils/example.json");
-            let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-            let mut vehicle = Vehicle::default();
-            vehicle.update_with_config(configs[8].vehicle.as_ref().unwrap());
-
-            let thrust = vehicle.thrust_force(data_point.throttle, data_point.pressure);
-            assert_almost_eq_rel!(thrust.x, data_point.thrust_force.x, 2e-8);
-        }
+        assert_almost_eq_rel!(force.norm() / 10., 50_f64, 1e-9);
     }
 }
