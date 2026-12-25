@@ -234,7 +234,8 @@ impl Default for Phase {
     }
 }
 impl Phase {
-    /// Create a new phase from the previous phase and a configuration.
+    /// Create a new phase from the previous phase and a configuration. The
+    /// phase is ready to run.
     pub fn new(prev_phase: Option<&Phase>, config: &PhaseConfig) -> Self {
         let mut phase;
         if let Some(prev_phase) = prev_phase {
@@ -273,7 +274,7 @@ impl Phase {
             phase.steering.update_with_config(config);
         }
         if let Some(config) = config.stepsize {
-            phase.stepsize = config;
+            phase.base_stepsize = config;
         }
         if let Some(config) = config.end_criterion {
             phase.end_criterion = config;
@@ -287,6 +288,7 @@ impl Phase {
             phase.init(config);
         }
 
+        phase.reset();
         phase
     }
 
@@ -295,13 +297,12 @@ impl Phase {
     /// It will set the time since last event to zero, initialize the steering
     /// with [`Steering::init`], resets the step size, resets the tries
     /// to reach the end criterion and sets `ended` to false.
-    pub fn reset(&mut self) -> &mut Self {
+    fn reset(&mut self) {
         self.state.time_since_event = 0.;
         self.stepsize = self.base_stepsize;
         self.steering.init(self.state.euler_angles);
         self.ended = false;
         self.end_criterion_tries = 0;
-        self
     }
 
     /// Initialize the phase.
@@ -345,6 +346,23 @@ mod tests {
     use crate::assert_almost_eq_rel;
     use crate::config::SteeringConfig;
     use crate::example_data::DATA_POINTS;
+
+    #[test]
+    fn uses_configured_stepsize() {
+        let str = include_str!("../../utils/example.json");
+
+        let mut configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+        configs[0].stepsize = Some(2.5);
+
+        let mut phase = Phase::new(None, &configs[0]);
+        phase.step();
+        assert_eq!(phase.state.time, 2.5);
+
+        // The next phase inherits the step size
+        let mut phase = Phase::new(Some(&phase), &configs[1]);
+        phase.step();
+        assert_eq!(phase.state.time, 5.);
+    }
 
     #[test]
     fn phase_1() {
