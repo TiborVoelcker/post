@@ -109,16 +109,28 @@ impl Vehicle {
     }
 
     /// Calculates the thrust force of the vehicle at the current throttle
-    /// and atmospheric pressure.
+    /// and atmospheric pressure, according to [3, eq. V-6].
     ///
-    /// The function simply adds up the thrust of each engine.
+    /// Only the vacuum thrust is throttled. The loss due to the atmospheric
+    /// pressure at the engine exit does not depend on the throttle.
     pub fn thrust_force(&self, throttle: f64, pressure_atmos: f64) -> Vector3<f64> {
-        throttle
-            * self
-                .engines
-                .iter()
-                .map(|eng| eng.thrust(pressure_atmos))
-                .sum::<Vector3<f64>>()
+        throttle * self.vacuum_thrust() - self.pressure_loss(pressure_atmos)
+    }
+
+    /// Adds up the unthrottled vacuum thrust of each engine.
+    fn vacuum_thrust(&self) -> Vector3<f64> {
+        self.engines
+            .iter()
+            .map(|eng| eng.direction() * eng.thrust_vac)
+            .sum()
+    }
+
+    /// Adds up the thrust loss of each engine due to the atmospheric pressure.
+    fn pressure_loss(&self, pressure_atmos: f64) -> Vector3<f64> {
+        self.engines
+            .iter()
+            .map(|eng| eng.direction() * eng.exit_area * pressure_atmos)
+            .sum()
     }
 
     /// Calculates the massflow of the vehicle at the current throttle.
@@ -131,9 +143,11 @@ impl Vehicle {
     /// Calculates the throttle setting to stay within the specified maximum
     /// acceleration.
     ///
-    /// The function first gathers the maximum possible thrust. It then uses
-    /// the [`side-side-angle`] algorithm to figure out the required thrust to
-    /// reach the maximum allowed acceleration. Lastly it will clamp the
+    /// The function first splits the forces into the vacuum thrust, which can
+    /// be throttled, and the fixed forces, which cannot (aerodynamic force and
+    /// thrust loss due to the atmospheric pressure). It then uses the
+    /// [`side_side_angle`] algorithm to figure out the required vacuum thrust
+    /// to reach the maximum allowed acceleration. Lastly it will clamp the
     /// throttle to be between 0 and 1.
     ///
     /// __Attention:__ The function does not guarantee that the throttle will
@@ -149,17 +163,18 @@ impl Vehicle {
         pressure_atmos: f64,
         aero: Vector3<f64>,
     ) -> f64 {
-        let max_thrust = self.thrust_force(1., pressure_atmos);
+        let max_thrust = self.vacuum_thrust();
 
         if max_thrust == Vector3::zeros() {
             // We cannot generate thrust
             return 1.;
         }
 
-        let angle = PI - aero.angle(&max_thrust);
+        let fixed_force = aero - self.pressure_loss(pressure_atmos);
+        let angle = PI - fixed_force.angle(&max_thrust);
 
         // Required thrust vector to exactly reach max acceleration
-        let opt_req_thrust = side_side_angle(max_acceleration * mass, aero.norm(), angle);
+        let opt_req_thrust = side_side_angle(max_acceleration * mass, fixed_force.norm(), angle);
 
         match opt_req_thrust {
             // The clamping can lead to a throttle which violates the maximum acceleration
@@ -217,14 +232,14 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Calculates the thrust vector using the vacuum thrust, exit area,
-    /// atmospheric pressure and incidence angles.
-    fn thrust(&self, pressure_atmos: f64) -> Vector3<f64> {
+    /// Calculates the direction of the thrust in the body frame using the
+    /// incidence angles.
+    fn direction(&self) -> Vector3<f64> {
         vector![
             self.incidence[1].cos() * self.incidence[0].cos(),
             self.incidence[1].sin(),
             self.incidence[1].cos() * self.incidence[0].sin()
-        ] * (self.thrust_vac - self.exit_area * pressure_atmos)
+        ]
     }
 
     /// Calculates the massflow using the vacuum thrust and specific impulse.
@@ -324,6 +339,59 @@ mod tests {
             assert_almost_eq_rel!(vec vehicle.aero_force(&state), state.aero_force_body, EPSILON);
 
             println!("ok");
+        }
+    }
+
+    #[test]
+    fn thrust_at_half_throttle() {
+        let vehicle = Vehicle {
+            engines: vec![Engine {
+                incidence: [0., 0.],
+                thrust_vac: 1000.,
+                isp_vac: 300.,
+                exit_area: 2.,
+            }],
+            ..Default::default()
+        };
+
+        assert_eq!(vehicle.thrust_force(0.5, 100.), vector![300., 0., 0.]);
+    }
+
+    #[test]
+    fn auto_throttle_reaches_max_acceleration() {
+        const MASS: f64 = 10.;
+        const MAX_ACCELERATION: f64 = 50.;
+        const PRESSURE: f64 = 100.;
+
+        let vehicle = Vehicle {
+            engines: vec![Engine {
+                incidence: [0.1, -0.05],
+                thrust_vac: 1000.,
+                isp_vac: 300.,
+                exit_area: 1.,
+            }],
+            ..Default::default()
+        };
+        let aero = vector![-80., 20., -40.];
+
+        let throttle = vehicle.auto_throttle(MAX_ACCELERATION, MASS, PRESSURE, aero);
+        let acceleration = (vehicle.thrust_force(throttle, PRESSURE) + aero) / MASS;
+
+        assert!(throttle > 0. && throttle < 1.);
+        assert_almost_eq_rel!(acceleration.norm(), MAX_ACCELERATION, 1e-9);
+    }
+
+    #[test]
+    fn throttled_thrust_matches_original() {
+        // The last two data points are throttled
+        for data_point in DATA_POINTS[2..].iter() {
+            let str = include_str!("../../utils/example.json");
+            let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+            let mut vehicle = Vehicle::default();
+            vehicle.update_with_config(configs[8].vehicle.as_ref().unwrap());
+
+            let thrust = vehicle.thrust_force(data_point.throttle, data_point.pressure);
+            assert_almost_eq_rel!(thrust.x, data_point.thrust_force.x, 2e-8);
         }
     }
 }
