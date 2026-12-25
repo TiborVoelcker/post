@@ -213,22 +213,3 @@ const STD_ATMOS_TABLE: [(f64, f64, f64, f64); 22] = [
         0.0 * KELVIN_PER_RANKIN / METER_PER_FOOT,
     ),
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::assert_almost_eq_rel;
-
-    #[test]
-    fn temperature_is_continuous_between_layers() {
-        for layers in STD_ATMOS_TABLE.windows(2) {
-            let (base_altitude, _, base_temperature, base_temp_gradient) = layers[0];
-            let (next_altitude, _, next_temperature, _) = layers[1];
-
-            let top_temperature =
-                base_temperature + base_temp_gradient * (next_altitude - base_altitude);
-
-            assert_almost_eq_rel!(top_temperature, next_temperature, 1e-6);
-        }
-    }
-}

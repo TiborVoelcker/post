@@ -80,8 +80,8 @@ mod tests {
         let sim = Simulation { config };
         let state = sim.run();
 
-        assert_almost_eq_rel!(state.altitude, TARGET_ALT, 0.0003);
+        assert_almost_eq_rel!(state.altitude, TARGET_ALT, 0.0001);
         assert_almost_eq_rel!(state.velocity.norm(), TARGET_VEL, 0.00001);
-        assert_almost_eq_rel!(state.time, DATA_POINTS[3].time, 0.00005);
+        assert_almost_eq_rel!(state.time, DATA_POINTS[3].time, 0.00002);
     }
 }
