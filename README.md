@@ -3,7 +3,7 @@
 This is a rewrite of the Program to Optimize Simulated Trajectories (POST) by NASA.
 It was written in 1975 and since then built upon. The fundamental program is described in detail in public papers released by NASA, which were used to write this version in Rust.
 
-This program is an adaptation of the Program to Simulate Optimized Trajectories (POST).
+This program is an adaptation of the Program to Optimize Simulated Trajectories (POST).
 It is a program to optimize a 3 Degrees of Freedom (DoF) trajectory of a vehicle, e.g. a
 rocket ascending through the atmosphere.
 

@@ -21,6 +21,7 @@ pub enum PlanetConfig {
     Spherical,
     /// 1960 Fisher earth model (includes up to J2)
     /// See [`crate::planet`] for more information.
+    #[serde(rename = "fisher_1960", alias = "fisher1960")]
     Fisher1960,
     /// Smithsonian earth model (includes up to J4)
     /// See [`crate::planet`] for more information.
@@ -134,6 +135,28 @@ pub struct PhaseConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deserialize_planet_models() {
+        let planet_model = |json| serde_json::from_str::<PlanetConfig>(json).unwrap();
+
+        assert!(matches!(
+            planet_model(r#""spherical""#),
+            PlanetConfig::Spherical
+        ));
+        assert!(matches!(
+            planet_model(r#""fisher_1960""#),
+            PlanetConfig::Fisher1960
+        ));
+        assert!(matches!(
+            planet_model(r#""fisher1960""#),
+            PlanetConfig::Fisher1960
+        ));
+        assert!(matches!(
+            planet_model(r#""smithsonian""#),
+            PlanetConfig::Smithsonian
+        ));
+    }
 
     #[test]
     fn deserialize_example() {
