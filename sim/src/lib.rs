@@ -45,16 +45,14 @@ impl Simulation {
     }
 
     /// Runs the simulation. It will create each phase from the previous phase
-    /// and its configuration with [`Phase::new`], reset it with
-    /// [`Phase::reset`] and run it with [`Phase::run`].
+    /// and its configuration with [`Phase::new`] and run it with
+    /// [`Phase::run`].
     pub fn run(&self) -> State {
         let mut prev_phase = None;
         let mut phase = Phase::default();
         for (i, config) in self.config.iter().enumerate() {
             println!("Starting Phase {}", i + 1);
             phase = Phase::new(prev_phase, config);
-            phase.reset();
-
             phase.run();
 
             prev_phase = Some(&phase);
