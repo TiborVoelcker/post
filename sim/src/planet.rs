@@ -77,19 +77,19 @@ const EARTH_FISHER_1960: Planet = Planet {
 };
 
 /// Defines the default implementation of the Smithsonial earth model, as
-/// defined in [3, p. IV-1].
+/// defined in [3, p. IV-1 f.].
 ///
 /// It uses gravitational harmonics up to J4.
 const EARTH_SMITHSONIAN: Planet = Planet {
-    equatorial_radius: 2.0925741e7 * METER_PER_FOOT,
-    polar_radius: 2.0855590e7 * METER_PER_FOOT,
+    equatorial_radius: 2.092566273e7 * METER_PER_FOOT,
+    polar_radius: 2.08550242e7 * METER_PER_FOOT,
     gravitational_parameters: [
         1.407645794e16 * CUBIC_METER_PER_CUBIC_FOOT,
         1.082639e-3,
         -2.565e-6,
         -1.608e-6,
     ],
-    rotation_rate: 7.29211e-5,
+    rotation_rate: 7.29211515e-5,
 };
 
 impl Planet {
@@ -161,29 +161,9 @@ mod tests {
 
     #[test]
     fn test_environment() {
-        const EPSILON: f64 = 0.001;
+        const EPSILON: f64 = 0.0001;
 
-        // The first two altitudes seem to be not as accurate!
-        for data_point in DATA_POINTS[..2].iter() {
-            const EPSILON: f64 = 0.005;
-
-            print!("Testing {} m altitude ... ", data_point.altitude);
-
-            assert_almost_eq_rel!(
-                EARTH_SPHERICAL.altitude(data_point.position),
-                data_point.altitude,
-                EPSILON
-            );
-            assert_almost_eq_rel!(
-                vec EARTH_SPHERICAL.gravity(data_point.position),
-                data_point.gravity_acceleration(),
-                EPSILON
-            );
-
-            println!("ok");
-        }
-
-        for data_point in DATA_POINTS[2..].iter() {
+        for data_point in DATA_POINTS.iter() {
             print!("Testing {} m altitude ... ", data_point.altitude);
 
             assert_almost_eq_rel!(

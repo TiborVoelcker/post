@@ -77,7 +77,7 @@ mod data {
                 mass: 4.03328112e6 * KILOGRAM_PER_POUND,
                 position: Vector3::new(3.00354800e6, -1.81429627e7, 9.98490063e6) * METER_PER_FOOT,
                 velocity: Vector3::new(1.32300480e3, 2.19022024e2, 0.) * METER_PER_FOOT,
-                acceleration: Vector3::new(1.06789869, -6.57146330, 3.61657625) * METER_PER_FOOT,
+                acceleration: Vector3::new(1.08789869, -6.57146330, 3.61657625) * METER_PER_FOOT,
                 altitude: -4.76837158e-7 * METER_PER_FOOT,
                 euler_angles: [0., 0., 0.],
                 temperature: 5.18670000e2 * KELVIN_PER_RANKIN,
@@ -96,7 +96,7 @@ mod data {
                 vehicle_acceleration_inertial: Vector3::new(
                     5.70200852e0,
                     -3.44430413e1,
-                    1.89555790e1
+                    1.89555780e1
                 ) * METER_PER_FOOT,
                 vehicle_acceleration: Vector3::new(3.97259353e1, 0., 0.) * METER_PER_FOOT,
                 launch: [
@@ -110,7 +110,7 @@ mod data {
                 time: 1.50000000e1,
                 time_since_event: 1.50000000e1,
                 mass: 3.84631074e6 * KILOGRAM_PER_POUND,
-                position: Vector3::new(3.02352433e6, -1.81404764e7, 9.98534136e6) * METER_PER_FOOT,
+                position: Vector3::new(3.02352433e6, -1.81404784e7, 9.98534136e6) * METER_PER_FOOT,
                 velocity: Vector3::new(1.34110394e3, 1.07998292e2, 6.10765341e1) * METER_PER_FOOT,
                 acceleration: Vector3::new(1.32648099, -8.25804904, 4.54117835) * METER_PER_FOOT,
                 altitude: 9.33310129e2 * METER_PER_FOOT,
@@ -150,7 +150,7 @@ mod data {
                 velocity: Vector3::new(2.23048738e4, 7.85391572e3, -2.22909900e3) * METER_PER_FOOT,
                 acceleration: Vector3::new(8.26692668e1, 5.08582088e1, -1.99119531e1)
                     * METER_PER_FOOT,
-                altitude: 3.04960868e5 * METER_PER_FOOT,
+                altitude: 3.04980868e5 * METER_PER_FOOT,
                 euler_angles: [0., 0., -9.66287352e1_f64.to_radians()],
                 temperature: 3.41188380e2 * KELVIN_PER_RANKIN,
                 pressure: 2.01763300e-3 * PASCAL_PER_PSF,
@@ -163,7 +163,7 @@ mod data {
                 aero_force: Vector3::new(-1.66106776e2, 0., -6.28680574e2) * NEWTON_PER_POUND_FORCE,
                 vehicle_idx: 2,
                 steering_coeffs: [-9.66287352e1, PITCH_RATES[7]],
-                propellant_mass: 4.754140278e4 * KILOGRAM_PER_POUND,
+                propellant_mass: 4.75414027e4 * KILOGRAM_PER_POUND,
                 massflow: -2.33907148e3 * KILOGRAM_PER_POUND,
                 vehicle_acceleration_inertial: Vector3::new(
                     9.30045549e1,
@@ -205,7 +205,7 @@ mod data {
                 vehicle_acceleration_inertial: Vector3::new(
                     9.18182244e1,
                     2.88519537e1,
-                    -7.31256468e0
+                    -7.31265468e0
                 ) * METER_PER_FOOT,
                 vehicle_acceleration: Vector3::new(9.65219787e1, 0., -6.40507842e-2)
                     * METER_PER_FOOT,
