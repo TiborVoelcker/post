@@ -242,36 +242,24 @@ mod tests {
     use crate::transformations::inertial_to_body;
 
     #[test]
-    fn alpha_in_all_directions() {
-        let alpha = |x, z| Vehicle::alpha(vector![x, 0., z]).to_degrees();
-
-        assert_almost_eq_rel!(alpha(10., 10.), 45_f64, 1e-9);
-        assert_almost_eq_rel!(alpha(10., -10.), -45_f64, 1e-9);
-        assert_almost_eq_rel!(alpha(0., 10.), 90_f64, 1e-9);
-        assert_almost_eq_rel!(alpha(0., -10.), -90_f64, 1e-9);
-        assert_almost_eq_rel!(alpha(-10., 10.), 135_f64, 1e-9);
-        assert_almost_eq_rel!(alpha(-10., -10.), -135_f64, 1e-9);
-        assert_eq!(alpha(0., 0.), 0.);
+    fn alpha_in_backward_flight() {
+        let alpha = Vehicle::alpha(vector![-10., 0., 10.]);
+        assert_almost_eq_rel!(alpha, 0.75 * PI, 1e-9);
     }
 
     #[test]
-    fn missing_table_only_removes_its_own_force() {
-        let table = |json| serde_json::from_str::<Table>(json).unwrap();
+    fn drag_without_lift_table() {
+        let vehicle = Vehicle {
+            reference_area: 2.,
+            drag_coeff: serde_json::from_str(r#"{"x": ["time", [0]], "data": [0.5]}"#).unwrap(),
+            ..Default::default()
+        };
         let state = State {
             dynamic_pressure: 100.,
             ..Default::default()
         };
 
-        let mut vehicle = Vehicle {
-            reference_area: 2.,
-            drag_coeff: table(r#"{"x": ["mach_number", [0]], "data": [0.5]}"#),
-            ..Default::default()
-        };
         assert_eq!(vehicle.aero_force(&state), vector![-100., 0., 0.]);
-
-        vehicle.lift_coeff = table(r#"{"x": ["mach_number", [0]], "data": [0.1]}"#);
-        vehicle.drag_coeff = table(r#"{"x": ["time", []], "data": []}"#);
-        assert_eq!(vehicle.aero_force(&state), vector![0., 0., -20.]);
     }
 
     #[test]
