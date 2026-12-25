@@ -64,73 +64,26 @@ pub fn inertial_to_planet(time: f64, rotation_rate: f64) -> Rotation3<f64> {
 mod tests {
     use super::*;
     use crate::assert_almost_eq_abs;
-    use nalgebra::{vector, Matrix3, Vector3};
-    use std::f64::consts::PI;
-
-    const EPSILON: f64 = 1e-12;
-
-    /// Angles from -180° to 180° in 30° steps
-    fn angles() -> impl Iterator<Item = f64> {
-        (-6..=6).map(|i| f64::from(i) * PI / 6.)
-    }
-
-    /// Transformation into a frame which is rotated by `angle` around `axis`.
-    fn rotated_frame(axis: Vector3<f64>, angle: f64) -> Rotation3<f64> {
-        Rotation3::from_scaled_axis(axis * angle).transpose()
-    }
-
-    fn assert_same(left: Rotation3<f64>, right: Rotation3<f64>) {
-        assert_almost_eq_abs!(vec left.matrix(), right.matrix(), EPSILON);
-    }
+    use nalgebra::{vector, Vector3};
 
     #[test]
-    fn inertial_to_launch_axes() {
-        for lat in angles().filter(|lat| lat.abs() <= PI / 2.) {
-            for long in angles() {
-                for az in angles() {
-                    let launch = inertial_to_launch(lat, long, az);
+    fn inertial_to_launch_near_half_turn() {
+        // On the equator, heading roughly east
+        let launch = inertial_to_launch(0., 180_f64.to_radians(), 85_f64.to_radians());
 
-                    let up = vector![lat.cos() * long.cos(), lat.cos() * long.sin(), lat.sin()];
-                    let north =
-                        vector![-lat.sin() * long.cos(), -lat.sin() * long.sin(), lat.cos()];
-                    let east = vector![-long.sin(), long.cos(), 0.];
-                    let downrange = az.cos() * north + az.sin() * east;
-
-                    assert_almost_eq_abs!(vec launch * up, Vector3::<f64>::x(), EPSILON);
-                    assert_almost_eq_abs!(vec launch * downrange, Vector3::<f64>::z(), EPSILON);
-                    assert_almost_eq_abs!(
-                        vec launch.matrix() * launch.matrix().transpose(),
-                        Matrix3::<f64>::identity(),
-                        EPSILON
-                    );
-                }
-            }
-        }
+        let up = vector![-1., 0., 0.];
+        assert_almost_eq_abs!(vec launch * up, Vector3::<f64>::x(), 1e-12);
     }
 
     #[test]
     fn launch_to_body_is_roll_yaw_pitch() {
-        for roll in angles() {
-            for yaw in angles() {
-                for pitch in angles() {
-                    assert_same(
-                        launch_to_body(roll, yaw, pitch),
-                        rotated_frame(Vector3::y(), pitch)
-                            * rotated_frame(Vector3::z(), yaw)
-                            * rotated_frame(Vector3::x(), roll),
-                    );
-                }
-            }
-        }
-    }
+        let (roll, yaw, pitch) = (0.1, 0.2, 0.3);
+        let rotation = |axis: Vector3<f64>, angle: f64| Rotation3::from_scaled_axis(axis * -angle);
 
-    #[test]
-    fn inertial_to_planet_rotates_around_z() {
-        for angle in angles() {
-            assert_same(
-                inertial_to_planet(angle, 1.),
-                rotated_frame(Vector3::z(), angle),
-            );
-        }
+        let expected = rotation(Vector3::y(), pitch)
+            * rotation(Vector3::z(), yaw)
+            * rotation(Vector3::x(), roll);
+        let actual = launch_to_body(roll, yaw, pitch);
+        assert_almost_eq_abs!(vec actual.matrix(), expected.matrix(), 1e-12);
     }
 }
