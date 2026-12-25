@@ -357,6 +357,30 @@ mod tests {
     use crate::{assert_almost_eq_abs, assert_almost_eq_rel};
 
     #[test]
+    fn init_on_oblate_planet() {
+        let mut phase = Phase {
+            planet: Planet::update_with_config(&PlanetConfig::Fisher1960),
+            ..Default::default()
+        };
+        phase.init(&InitConfig {
+            latitude: 28.5,
+            longitude: 279.4,
+            azimuth: 90.,
+            altitude: 5000.,
+        });
+        let position = phase.state.position;
+
+        assert_almost_eq_abs!(phase.planet.altitude(position), 5000., 1e-6);
+
+        // The launch frame's x-axis is normal to the ellipsoid
+        let (a, b) = (phase.planet.equatorial_radius, phase.planet.polar_radius);
+        let normal = position.component_div(&vector![a * a, a * a, b * b]);
+        let [lat, long, az] = phase.launch;
+        let vertical = inertial_to_launch(lat, long, az) * normal.normalize();
+        assert_almost_eq_abs!(vec vertical, Vector3::<f64>::x(), 1e-9);
+    }
+
+    #[test]
     fn phase_1() {
         let str = include_str!("../../utils/example.json");
 
@@ -414,39 +438,5 @@ mod tests {
         assert_almost_eq_rel!(phase.state.mass, DATA_POINTS[3].mass, 0.001);
         assert_almost_eq_rel!(vec phase.state.position, DATA_POINTS[3].position, 0.001);
         assert_almost_eq_rel!(vec phase.state.velocity, DATA_POINTS[3].velocity, 0.001);
-    }
-
-    #[test]
-    fn init_on_oblate_planet() {
-        let config = InitConfig {
-            latitude: 28.5,
-            longitude: 279.4,
-            azimuth: 90.,
-            altitude: 5000.,
-        };
-
-        let mut phase = Phase {
-            planet: Planet::update_with_config(&PlanetConfig::Fisher1960),
-            ..Default::default()
-        };
-
-        // On the surface, the launch frame's x-axis is normal to the ellipsoid
-        phase.init(&InitConfig {
-            altitude: 0.,
-            ..config
-        });
-        let (a, b) = (phase.planet.equatorial_radius, phase.planet.polar_radius);
-        let normal = phase
-            .state
-            .position
-            .component_div(&vector![a * a, a * a, b * b])
-            .normalize();
-        let [lat, long, az] = phase.launch;
-        let vertical = inertial_to_launch(lat, long, az) * normal;
-        assert_almost_eq_abs!(vec vertical, Vector3::<f64>::x(), 1e-9);
-        assert_almost_eq_abs!(phase.planet.altitude(phase.state.position), 0., 1e-6);
-
-        phase.init(&config);
-        assert_almost_eq_abs!(phase.planet.altitude(phase.state.position), 5000., 1e-6);
     }
 }
