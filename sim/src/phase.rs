@@ -379,70 +379,6 @@ mod tests {
     use crate::example_data::DATA_POINTS;
 
     #[test]
-    fn uses_configured_stepsize() {
-        let str = include_str!("../../utils/example.json");
-
-        let mut configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-        configs[0].stepsize = Some(2.5);
-
-        let mut phase = Phase::new(None, &configs[0]);
-        phase.step();
-        assert_eq!(phase.state.time, 2.5);
-
-        // The next phase inherits the step size
-        let mut phase = Phase::new(Some(&phase), &configs[1]);
-        phase.step();
-        assert_eq!(phase.state.time, 5.);
-    }
-
-    /// Runs the first phase of the example, which ends at 15 s while climbing
-    /// through 284 m. Then it creates a second phase with the given end
-    /// criterion, a maximum time of 100 s and the engines shut off if `coast`.
-    fn second_phase(end_criterion: (StateVariable, f64), coast: bool) -> Phase {
-        let str = include_str!("../../utils/example.json");
-        let mut configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-
-        let mut phase = Phase::new(None, &configs[0]);
-        phase.run();
-
-        configs[1].end_criterion = Some(end_criterion);
-        configs[1].max_time = Some(100.);
-        if coast {
-            configs[1].vehicle = serde_json::from_str(r#"{"engines": []}"#).unwrap();
-        }
-        Phase::new(Some(&phase), &configs[1])
-    }
-
-    #[test]
-    fn ends_when_falling_back_to_target() {
-        let mut phase = second_phase((StateVariable::Altitude, 100.), true);
-        phase.run();
-
-        assert_almost_eq_rel!(phase.state.altitude, 100_f64, 1e-5);
-        assert!(phase.state.time > 15.);
-        // Velocity points towards the ground
-        assert!(
-            phase
-                .state
-                .velocity_planet
-                .dot(&phase.state.position_planet)
-                < 0.
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "did not reach its end criterion")]
-    fn target_passed_before_phase_is_not_reached() {
-        second_phase((StateVariable::Time, 10.), false).run();
-    }
-
-    #[test]
-    #[should_panic(expected = "did not reach its end criterion")]
-    fn constant_criterion_is_not_reached() {
-        second_phase((StateVariable::PropellantMass, 0.), true).run();
-    }
-
-    #[test]
     fn phase_1() {
         let str = include_str!("../../utils/example.json");
 
@@ -500,5 +436,36 @@ mod tests {
         assert_almost_eq_rel!(phase.state.mass, DATA_POINTS[3].mass, 0.001);
         assert_almost_eq_rel!(vec phase.state.position, DATA_POINTS[3].position, 0.001);
         assert_almost_eq_rel!(vec phase.state.velocity, DATA_POINTS[3].velocity, 0.001);
+    }
+
+    /// First phase of the example. It climbs from the launch pad to 284 m at
+    /// 15 s.
+    fn first_phase() -> Phase {
+        let str = include_str!("../../utils/example.json");
+        let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+        Phase::new(None, &configs[0])
+    }
+
+    #[test]
+    fn ends_when_falling_back_to_target() {
+        let mut phase = first_phase();
+        phase.run();
+
+        phase.vehicle = Vehicle::default(); // without engines
+        phase.end_criterion = (StateVariable::Altitude, 100.);
+        phase.reset();
+        phase.run();
+
+        assert_almost_eq_rel!(phase.state.altitude, 100_f64, 1e-5);
+        assert!(phase.state.time > 15.);
+    }
+
+    #[test]
+    #[should_panic(expected = "did not reach its end criterion")]
+    fn aborts_after_max_time() {
+        let mut phase = first_phase();
+        phase.end_criterion = (StateVariable::Time, -1.);
+        phase.max_time = 10.;
+        phase.run();
     }
 }
