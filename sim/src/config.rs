@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 21.04.24
-// Last modified by Tibor Völcker on 29.05.24
-// Copyright (c) 2024 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines the [`PhaseConfig`] which can deserialize the configuration file.
 //! It holds the configuration for each phase and can be used to build it.
 //!

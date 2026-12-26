@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 25.03.24
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2024 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Handles the deserialization of the tables. It uses serde's `derive`.
 
 use super::init::TableInitError;

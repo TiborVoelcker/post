@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding:utf-8 -*-
-# Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 22.12.23
-# Last modified by Tibor Völcker on 12.05.24
-# Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
 import re
 import sys
 from contextlib import contextmanager

@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 17.01.24
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2024 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 /// `assert_almost_eq_abs` is a macro used in the tests to assert if a float is
 /// "nearly" equal to another value. "Nearly" equal means, if the value is
 /// within an absolute margin.

@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 14.11.23
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Handles the integration.
 //!
 //! It defines the enum `Integrator` where the integration method can be

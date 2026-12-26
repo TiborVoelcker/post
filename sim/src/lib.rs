@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 04.03.23
-// Last modified by Tibor Völcker on 29.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines the [`Simulation`] struct which handles the simulation.
 //! Each simulation is split into multiple [`Phase`]s, which is are sections of
 //! the simulation between two events.
@@ -45,16 +41,14 @@ impl Simulation {
     }
 
     /// Runs the simulation. It will create each phase from the previous phase
-    /// and its configuration with [`Phase::new`], reset it with
-    /// [`Phase::reset`] and run it with [`Phase::run`].
+    /// and its configuration with [`Phase::new`] and run it with
+    /// [`Phase::run`].
     pub fn run(&self) -> State {
         let mut prev_phase = None;
         let mut phase = Phase::default();
         for (i, config) in self.config.iter().enumerate() {
             println!("Starting Phase {}", i + 1);
             phase = Phase::new(prev_phase, config);
-            phase.reset();
-
             phase.run();
 
             prev_phase = Some(&phase);
@@ -82,8 +76,8 @@ mod tests {
         let sim = Simulation { config };
         let state = sim.run();
 
-        assert_almost_eq_rel!(state.altitude, TARGET_ALT, 0.002);
-        assert_almost_eq_rel!(state.velocity.norm(), TARGET_VEL, 0.00003);
-        assert_almost_eq_rel!(state.time, DATA_POINTS[3].time, 0.003);
+        assert_almost_eq_rel!(state.altitude, TARGET_ALT, 0.0001);
+        assert_almost_eq_rel!(state.velocity.norm(), TARGET_VEL, 0.00001);
+        assert_almost_eq_rel!(state.time, DATA_POINTS[3].time, 0.00002);
     }
 }
