@@ -5,12 +5,7 @@
 //! Defines some helper function to create the transformations between the
 //! coordinate frames.
 //!
-//! The matrices are written out as given in [3, p. III-8 ff.]. They are
-//! rotation matrices by construction, so they are wrapped with
-//! [`Rotation3::from_matrix_unchecked`]. [`Rotation3::from_matrix`] is meant
-//! for matrices which are only approximately rotations: It iteratively searches
-//! for the closest rotation, which is slow and does not always converge to the
-//! correct one.
+//! The matrices are written out as given in [3, p. III-8 ff.].
 
 use nalgebra::{matrix, Rotation3};
 
@@ -18,6 +13,7 @@ use nalgebra::{matrix, Rotation3};
 ///
 /// Uses the geocentric latitude, longitude and azimuth in rad.
 pub fn inertial_to_launch(lat: f64, long: f64, az: f64) -> Rotation3<f64> {
+    // Unchecked is safe here: the matrix is a rotation by construction.
     Rotation3::from_matrix_unchecked(matrix![
                                        lat.cos()*long.cos(),                                lat.cos()*long.sin(),           lat.sin();
         lat.sin()*long.cos()*az.sin() - az.cos()*long.sin(), az.cos()*long.cos() + az.sin()*lat.sin()*long.sin(), -az.sin()*lat.cos();
