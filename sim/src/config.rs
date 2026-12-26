@@ -55,7 +55,7 @@ pub struct AtmosphereConfig {
 pub struct InitConfig {
     /// Geodetic latitude in °.
     pub latitude: f64,
-    /// Longitude latitude in °.
+    /// Longitude in °.
     pub longitude: f64,
     /// Orientation of the launch frame in ° (changes pitch direction).
     pub azimuth: f64,
