@@ -100,7 +100,8 @@ is terminated. If the simulation overshot the termination condition, it will
 compute a smaller time step and redo the simulation step.
 
 If a termination condition is not reached before the maximum simulation time
-(\json{"max_time"}), the simulation is aborted.
+(\json{"max_time"}), the simulation is aborted with an error. The same happens
+if the vehicle falls below an altitude of -1524 m (-5000 ft) or has no mass left.
 
 \subsubsection{Coordinate Frames}\label{coordinate-frames}
 
@@ -469,6 +470,10 @@ The only exception is \json{"max_acceleration"}, where \json{null} switches the 
 To remove a table, use an empty one, as shown for \json{"drag_coeff"} above. To disable thrust,
 remove the engines by setting them to \json{[]}.
 
+If \json{"max_acceleration"} cannot be held by throttling the engines, e.g.~because the aerodynamic
+forces are too big, the simulation prints a warning and continues with the exceeded limit (see
+\cref{auto-throttling}).
+
 \paragraph{Planet model}
 
 The planet model has 4 valid parameters:
@@ -702,6 +707,7 @@ the vacuum thrust only.
 
 Lastly, one has to catch all the edge cases, and make sure the resulting
 \gls{A_TB} is not negative or bigger than the maximum possible \gls{A_TB} using full thrust.
+If \gls{A_AB} is so big that no \gls{A_TB} can hold the limit, the engines are throttled to zero.
 
 \subsection{The programming language used:
   Rust}\label{the-programming-language-used-rust}
@@ -815,8 +821,6 @@ To read more about the code of the project, visit the
 \paragraph{Existing Issues}\label{existing-issues}
 
 \begin{itemize}
-  \item Program panics when reaching max. acceleration
-  \item Unspecified behavior for negative altitudes
   \item Unspecified behavior or crashing for invalid configuration (e.g.~zero
         mass)
   \item Thrust is generated even when propellant was consumed

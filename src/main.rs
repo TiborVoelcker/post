@@ -12,6 +12,7 @@
 //! manual.
 
 use std::error::Error;
+use std::process;
 
 use clap::Parser;
 use sim::Simulation;
@@ -29,14 +30,26 @@ struct Cli {
 /// Parses the CLI options and calls the appropriate function
 /// from the [`sim`] crate.
 ///
-/// # Errors
-/// The function errors if the configuration could not be parsed.
-fn main() -> Result<(), Box<dyn Error>> {
+/// If there is an error, it is printed to stderr and the exit code is 1.
+fn main() {
     let args = Cli::parse();
 
-    let sim = Simulation::from_file(args.config)?;
+    if let Err(error) = run(&args) {
+        eprintln!("Error: {error}");
+        process::exit(1);
+    }
+}
 
-    sim.run();
+/// Runs the simulation.
+///
+/// # Errors
+/// The function errors if the configuration could not be parsed or if a phase
+/// could not be simulated.
+fn run(args: &Cli) -> Result<(), Box<dyn Error>> {
+    let sim = Simulation::from_file(&args.config)
+        .map_err(|error| format!("{}: {error}", args.config.display()))?;
+
+    sim.run()?;
 
     Ok(())
 }
