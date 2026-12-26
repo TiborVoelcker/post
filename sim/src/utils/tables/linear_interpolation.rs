@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 06.01.24
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2024 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines function for linear interpolation.
 
 /// Helper function to retrieve the indexes of the value below and above the

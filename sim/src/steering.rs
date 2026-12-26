@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 06.12.23
-// Last modified by Tibor Völcker on 22.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines the [`Steering`] struct which handles the vehicles orientation.
 
 use crate::{config::SteeringConfig, state::StateVariable, State};

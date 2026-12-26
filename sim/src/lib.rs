@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 04.03.23
-// Last modified by Tibor Völcker on 29.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines the [`Simulation`] struct which handles the simulation.
 //! Each simulation is split into multiple [`Phase`]s, which is are sections of
 //! the simulation between two events.

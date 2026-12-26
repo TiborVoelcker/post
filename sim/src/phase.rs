@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 12.11.23
-// Last modified by Tibor Völcker on 29.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines the [`Phase`] struct. The phase represents a section of the
 //! trajectory between two events. Each phase is initialized with
 //! configuration parameters and then integrated until the next event.

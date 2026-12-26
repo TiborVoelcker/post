@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 22.11.23
-// Last modified by Tibor Völcker on 22.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Constants used throughout the crate. They are either from [3, p. IV-7] or
 //! from https://physics.nist.gov/cuu/pdf/sp811.pdf p. 57-69 ff.
 

@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 25.03.24
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2024 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Handles the deserialization of the tables. It defines the three structs
 //! [`Table1DUnchecked`], [`Table2DUnchecked`] and [`Table3DUnchecked`], which
 //! can be easily deserialized. Then it tries to build the normal tables with
