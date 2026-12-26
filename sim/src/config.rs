@@ -142,6 +142,28 @@ pub struct SteeringConfig {
     pub pitch: Option<(ConditionVariable, [f64; 3])>,
 }
 
+/// Defines when a phase ends: `variable` must be within `tolerance` of `target`.
+///
+/// It is an array in the configuration file: `["altitude", 100000, 1]`.
+#[derive(Debug, Copy, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(expecting = "an array of variable, target and optional tolerance")]
+pub struct EndCriterion {
+    /// The variable to check.
+    pub variable: StateVariable,
+    /// Target value of the variable.
+    pub target: f64,
+    /// Allowed difference to the target value, in the unit of the variable.
+    #[serde(default = "default_tolerance")]
+    pub tolerance: f64,
+}
+
+/// Tolerance of an [`EndCriterion`] which does not specify it, from
+/// [4, p. 6.A.6.6].
+pub fn default_tolerance() -> f64 {
+    1e-6
+}
+
 /// Deserializes a field which is present in the configuration file, where
 /// `null` is a value of its own. Together with `#[serde(default)]`, a missing
 /// field is `None` and `null` is `Some(None)`.
@@ -179,8 +201,8 @@ pub struct PhaseConfig {
     /// Maximum altitude in m. The simulation is aborted if the vehicle flies
     /// higher.
     pub max_altitude: Option<f64>,
-    /// The variable and its target value to end the phase.
-    pub end_criterion: Option<(StateVariable, f64)>,
+    /// The criterion to end the phase.
+    pub end_criterion: Option<EndCriterion>,
 }
 
 impl PhaseConfig {
@@ -218,6 +240,9 @@ impl PhaseConfig {
         }
         if self.stepsize.is_some_and(|stepsize| stepsize <= 0.) {
             return Err("`stepsize` must be positive");
+        }
+        if self.end_criterion.is_some_and(|end| end.tolerance <= 0.) {
+            return Err("the tolerance of `end_criterion` must be positive");
         }
 
         Ok(())

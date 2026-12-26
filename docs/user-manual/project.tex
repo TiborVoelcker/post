@@ -95,7 +95,7 @@ In the equations of motion, the simulation state, consisting of all simulation
 variables, is slowly build step by step.
 
 After each time step, the simulation checks the termination condition for the
-current phase. If the specified value is reached (within a margin), the phase
+current phase. If the specified value is reached (within a tolerance), the phase
 is terminated. If the simulation overshot the termination condition, it will
 compute a smaller time step and redo the simulation step.
 
@@ -463,7 +463,7 @@ inherit from:
      "stepsize": 1, // in s
      "max_time": 1e10, // in s
      "max_altitude": 3.048e19, // in m
-     "end_criterion": [ "time", 0 ]
+     "end_criterion": [ "time", 0, 1e-6 ] // variable, target, tolerance
    },
    { ... },
    ...
@@ -473,8 +473,9 @@ inherit from:
 The simulation is aborted with an error if a parameter is invalid:
 
 \begin{itemize}
-  \item The step size, the maximum acceleration, the total mass of the vehicle, the specific
-        impulse of each engine and the radii of a custom planet must be positive.
+  \item The step size, the tolerance of the end criterion, the maximum acceleration, the total
+        mass of the vehicle, the specific impulse of each engine and the radii of a custom planet
+        must be positive.
   \item The propellant mass, jettison mass, reference area, vacuum thrust and exit area must
         not be negative.
   \item The propellant mass must not be larger than the total mass of the vehicle.
@@ -506,6 +507,15 @@ remove the engines by setting them to \json{[]}.
 If \json{"max_acceleration"} cannot be held by throttling the engines, e.g.~because the aerodynamic
 forces are too big, the simulation prints a warning and continues with the exceeded limit (see
 \cref{auto-throttling}).
+
+\paragraph{End criterion}
+
+A phase ends when the variable of its \json{"end_criterion"} is within the tolerance of the target
+value. The tolerance has the unit of the variable. It is optional: \json{["altitude", 100000]} has
+a tolerance of \json{1e-6}, even if the previous phase specified another one.
+
+If the target value cannot be found within the tolerance, the simulation is aborted with an error. A
+smaller step size or a bigger tolerance can help.
 
 \paragraph{Planet model}
 
