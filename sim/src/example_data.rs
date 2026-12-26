@@ -40,6 +40,10 @@ mod data {
         pub acceleration: Vector3<f64>,
         pub propellant_mass: f64,
         pub massflow: f64,
+        #[expect(
+            dead_code,
+            reason = "reference value from the example, not compared by any test"
+        )]
         pub vehicle_acceleration: Vector3<f64>,
         pub vehicle_acceleration_inertial: Vector3<f64>,
         pub throttle: f64,

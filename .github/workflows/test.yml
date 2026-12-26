@@ -1,13 +1,22 @@
 name: test-lint
 run-name: Test and lint
-on: push
+on:
+  push:
+    branches: master
+  pull_request:
 jobs:
   test-lint:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
       - name: Lint
-        run: cargo clippy --workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Check Format
+        run: cargo fmt --all --check
+  manual:
+    uses: ./.github/workflows/manual.yml
+    with:
+      version: draft

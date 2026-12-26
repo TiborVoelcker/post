@@ -1,8 +1,10 @@
 name: build-release
 run-name: Build and Release
 concurrency:
-  group: deploy
-  cancel-in-progress: true
+  group: release
+  # If a release is cancelled after the tag was created, its missing files are
+  # never uploaded.
+  cancel-in-progress: false
 on:
   workflow_run:
     workflows: test-lint
@@ -10,112 +12,66 @@ on:
     branches: master
 jobs:
   check-version:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           filter: tree:0
-      - name: Generate Lockfile
-        run: cargo generate-lockfile
-      - name: Get version
-        id: get-version
+      - name: Check if version is released
+        id: check
         run: |
           version=$(cargo pkgid | cut -d '#' -f2)
-          echo "Found version: $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Check if tag exists
-        id: check-tag
-        continue-on-error: true
-        run: |
-          echo "Checking v${{steps.get-version.outputs.version}}"
-          git show-ref --tags --verify -- "refs/tags/v${{steps.get-version.outputs.version}}"
-          echo "tag-exists=$?" >> "$GITHUB_OUTPUT"
+          if git show-ref --verify "refs/tags/v$version"; then
+            is_new=false
+          else
+            is_new=true
+          fi
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+          echo "is-new=$is_new" | tee -a "$GITHUB_OUTPUT"
     outputs:
-      version: ${{ steps.get-version.outputs.version }}
-      tag-exists: ${{ steps.check-tag.outputs.tag-exists }}
+      version: ${{ steps.check.outputs.version }}
+      is-new: ${{ steps.check.outputs.is-new }}
   build-manual:
     needs: check-version
-    runs-on: ubuntu-latest
-    env:
+    if: needs.check-version.outputs.is-new == 'true'
+    uses: ./.github/workflows/manual.yml
+    with:
       version: ${{ needs.check-version.outputs.version }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set version
-        run: |
-          echo "Setting version: $version"
-          sed -i "s/<\$VERSION\$>/$version/" docs/user-manual/manual.tex
-      - name: Build Latex
-        uses: dante-ev/latex-action@2021-A
-        with:
-          working_directory: docs/user-manual/
-          root_file: manual.tex
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4.3.3
-        with:
-          name: manual
-          path: docs/user-manual/manual.pdf
   build-docs:
+    needs: check-version
+    if: needs.check-version.outputs.is-new == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Build Docs
         run: cargo doc --workspace --no-deps --document-private-items
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4.3.3
+        uses: actions/upload-artifact@v7
         with:
           name: docs
           path: target/doc
-  build-jekyll:
-    needs: [build-manual, build-docs]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          path: repository/
-      - name: Download Build Artifacts
-        uses: actions/download-artifact@v4.1.7
-      - name: Create Pages Directory
-        run: |
-          mkdir pages/
-          mv manual/manual.pdf pages/
-          mv docs/ pages/docs/
-          mv repository/README.md pages/index.md
-          printf "name: POST\ntitle: null" > pages/_config.yml
-      - name: Build Jekyll for GitHub Pages
-        uses: actions/jekyll-build-pages@v1.0.12
-        with:
-          source: pages/
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3.0.1
-  deploy-pages:
-    needs: build-jekyll
-    permissions:
-      pages: write
-      id-token: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy GitHub Pages site
-        uses: actions/deploy-pages@v4.0.5
   build:
     needs: check-version
-    if: ${{ !needs.check-version.outputs.tag-exists }}
+    if: needs.check-version.outputs.is-new == 'true'
     env:
       version: ${{ needs.check-version.outputs.version }}
     runs-on: ${{ matrix.runner }}
     strategy:
       matrix:
         include:
+          # GitHub often has no ARM macOS runners available
           - target: x86_64-apple-darwin
-            runner: macOS-latest
+            runner: macos-15-intel
             name: macOS-x86_64
           - target: aarch64-apple-darwin
-            runner: macOS-latest
+            runner: macos-15-intel
             name: macOS-aarch64
           - target: x86_64-pc-windows-gnu
             runner: windows-latest
@@ -128,7 +84,9 @@ jobs:
             name: linux-aarch64
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: Swatinem/rust-cache@v2
       - name: Build
         uses: houseabsolute/actions-rust-cross@v0
@@ -136,7 +94,6 @@ jobs:
           target: ${{ matrix.target }}
           args: "--workspace --release"
       - name: Create artifact directory
-        id: create-dir
         shell: bash
         run: |
           mkdir artifact/
@@ -163,45 +120,71 @@ jobs:
           fi
 
           echo "artifact=$name" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4.3.3
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.artifact }}
           path: ${{ env.artifact }}
-    outputs:
-      version: ${{ steps.create-dir.outputs.version }}
-  release:
-    needs: [build, build-manual]
-    permissions:
-      contents: write
-    env:
-      version: ${{ needs.build.outputs.version }}
+  build-pages:
+    needs: [build-manual, build-docs]
     runs-on: ubuntu-latest
     steps:
-      - name: Check Tag
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: repository/
+      - name: Download Manual
+        uses: actions/download-artifact@v8
+        with:
+          name: manual.pdf
+          path: pages/
+      - name: Download Docs
+        uses: actions/download-artifact@v8
+        with:
+          name: docs
+          path: pages/docs/
+      - name: Create Pages Directory
         run: |
-          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-            echo "Found invalid version '$version'" >&2
-            exit 1
-          fi
-      - name: Make Directory
-        run: mkdir artifacts/
+          mv repository/README.md pages/index.md
+          printf "name: POST\ntitle: null" > pages/_config.yml
+      - name: Build Jekyll for GitHub Pages
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: pages/
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+  release:
+    needs: [check-version, build, build-pages]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
       - name: Download Build Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: post-*
           path: artifacts/
           merge-multiple: true
       - name: Download Manual
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: manual
+          name: manual.pdf
           path: artifacts/
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ env.version }}
+          tag_name: v${{ needs.check-version.outputs.version }}
+          target_commitish: ${{ github.event.workflow_run.head_sha }}
           files: artifacts/*
-          fail_on_unmatched_files: error
-          body: Automatically created by Github Actions.
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+  deploy-pages:
+    needs: release
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy GitHub Pages site
+        uses: actions/deploy-pages@v5
