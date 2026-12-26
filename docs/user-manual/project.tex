@@ -174,8 +174,8 @@ configured separately.
 \paragraph{Acceleration due to Thrust}
 
 The thrust of each engine \gls{T_i} is calculated with \[
-  T_i = T_{vac, i} - A_{E,i} \cdot p(h),
-\] where \gls{T_vac} and \gls{A_E} are specified by the user, and \gls{p} is calculated with the atmospheric model. The acceleration due to
+  T_i = \eta \cdot T_{vac, i} - A_{E,i} \cdot p(h),
+\] where \(\eta\) is the throttle setting (see \cref{auto-throttling}), \gls{T_vac} and \gls{A_E} are specified by the user, and \gls{p} is calculated with the atmospheric model. The acceleration due to
 thrust in the body frame
 \gls{A_TB} is then calculated with \[
   A_{TB} = \frac1m\sum_{i}^{N_{eng}} T_i
@@ -689,6 +689,11 @@ trivially follows, as all angles add up to 180° or \(\pi\).
 
 Finally, the law of sines can be used again to calculate \gls{A_TB}, using
 \gls{A_AB}, \(\beta\) and \(\gamma\).
+
+The throttle only affects the vacuum thrust. The thrust loss due to the
+atmospheric pressure is a fixed force, just like the aerodynamic force.
+Therefore, it is included in \gls{A_AB}, and \gls{A_TB} is the acceleration due to
+the vacuum thrust only.
 
 Lastly, one has to catch all the edge cases, and make sure the resulting
 \gls{A_TB} is not negative or bigger than the maximum possible \gls{A_TB} using full thrust.
