@@ -6,7 +6,7 @@ use nalgebra::{matrix, vector, SMatrix, SVector};
 ///
 /// The generic `R` represents the order of the integrator.
 ///
-/// It uses a Buther-Tableau to hold the coefficients used in the integration.
+/// It uses a Butcher tableau to hold the coefficients used in the integration.
 /// The coefficients are then used to interpolate according to [3, p. VI-12].
 pub struct RungeKutta<const R: usize> {
     a: SMatrix<f64, R, R>,

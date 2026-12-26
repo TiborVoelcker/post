@@ -1,4 +1,4 @@
-//! Defines function for linear interpolation.
+//! Defines functions for linear interpolation.
 
 use super::TableData;
 
@@ -10,7 +10,7 @@ use super::TableData;
 /// least the length of 2. This is not checked for performance reasons, but
 /// should be given by the overlying table implementation.
 fn get_idx(val_arr: &[f64], val: f64) -> (usize, usize) {
-    // Get index of upper base (index of closes bigger number)
+    // Get index of upper base (index of closest bigger number)
     let idx1 = {
         let mut idx1 = val_arr.partition_point(|i| i < &val);
         if idx1 == val_arr.len() {

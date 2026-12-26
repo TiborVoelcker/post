@@ -50,7 +50,7 @@
                 }
             ]
         },
-        "max_acceleration": -1,
+        "max_acceleration": null,
         "steering": { "pitch": [ "time_since_event", [ 0, 0, 0 ] ] },
         "stepsize": 5,
         "end_criterion": [ "time", 15 ]
@@ -85,7 +85,7 @@
         "vehicle": {
             "engines": [ ]
         },
-        "max_acceleration": -1,
+        "max_acceleration": null,
         "end_criterion": [ "time_since_event", 7 ]
     },
     {

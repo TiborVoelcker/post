@@ -1,4 +1,4 @@
-//! Defines some helper function to create the transformations between the
+//! Defines some helper functions to create the transformations between the
 //! coordinate frames.
 //!
 //! The matrices are written out as given in [3, p. III-8 ff.].
@@ -55,7 +55,7 @@ pub fn inertial_to_planet(time: f64, rotation_rate: f64) -> Rotation3<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assert_almost_eq_abs;
+    use approx::assert_abs_diff_eq;
     use nalgebra::{vector, Vector3};
 
     #[test]
@@ -64,7 +64,7 @@ mod tests {
         let launch = inertial_to_launch(0., 180_f64.to_radians(), 85_f64.to_radians());
 
         let up = vector![-1., 0., 0.];
-        assert_almost_eq_abs!(vec launch * up, Vector3::<f64>::x(), 1e-12);
+        assert_abs_diff_eq!(launch * up, Vector3::<f64>::x(), epsilon = 1e-12);
     }
 
     #[test]
@@ -76,6 +76,6 @@ mod tests {
             * rotation(Vector3::z(), yaw)
             * rotation(Vector3::x(), roll);
         let actual = launch_to_body(roll, yaw, pitch);
-        assert_almost_eq_abs!(vec actual.matrix(), expected.matrix(), 1e-12);
+        assert_abs_diff_eq!(actual, expected, epsilon = 1e-12);
     }
 }

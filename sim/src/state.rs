@@ -1,5 +1,5 @@
 //! This module defines the [`State`] used throughout the project and the
-//! [`StateVariable`], which is used the retrieve a variable from the
+//! [`StateVariable`], which is used to retrieve a variable from the
 //! [`State`].
 
 use nalgebra::{vector, SVector, Vector2, Vector3};
@@ -107,122 +107,121 @@ impl State {
 }
 
 /// An enum for choosing a state variable.
-/// Each
 #[derive(Debug, Default, Copy, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum StateVariable {
     /// Simulation time
     #[default]
     Time,
-    /// Time since the last event                                     
+    /// Time since the last event
     TimeSinceEvent,
-    /// Inertial position (X)                                      
+    /// Inertial position (X)
     Position1,
-    /// Inertial position (Y)  
+    /// Inertial position (Y)
     Position2,
-    /// Inertial position (Z)  
+    /// Inertial position (Z)
     Position3,
-    /// Distance from earth center                                    
+    /// Distance from earth center
     PositionNorm,
-    /// Earth-relative position (X)                                     
+    /// Earth-relative position (X)
     PositionPlanet1,
-    /// Earth-relative position (Y)     
+    /// Earth-relative position (Y)
     PositionPlanet2,
-    /// Earth-relative position (Z)     
+    /// Earth-relative position (Z)
     PositionPlanet3,
-    /// Height above surface                                          
+    /// Height above surface
     Altitude,
     /// Used for the atmospheric model
     AltitudeGeopotential,
-    /// Inertial velocity (X)                                             
+    /// Inertial velocity (X)
     Velocity1,
-    /// Inertial velocity (Y)  
+    /// Inertial velocity (Y)
     Velocity2,
-    /// Inertial velocity (Z)  
+    /// Inertial velocity (Z)
     Velocity3,
-    /// Total inertial velocity                                       
+    /// Total inertial velocity
     VelocityNorm,
-    /// Earth-relative velocity  (X)                                     
+    /// Earth-relative velocity (X)
     VelocityPlanet1,
-    /// Earth-relative velocity  (Y)     
+    /// Earth-relative velocity (Y)
     VelocityPlanet2,
-    /// Earth-relative velocity  (Z)     
+    /// Earth-relative velocity (Z)
     VelocityPlanet3,
-    /// Total earth-relative velocity                                 
+    /// Total earth-relative velocity
     VelocityPlanetNorm,
-    /// Atmosphere-relative velocity (X)                                  
+    /// Atmosphere-relative velocity (X)
     VelocityAtmosphere1,
     /// Atmosphere-relative velocity (Y)
     VelocityAtmosphere2,
     /// Atmosphere-relative velocity (Z)
     VelocityAtmosphere3,
-    /// Total atmosphere-relative velocity                            
+    /// Total atmosphere-relative velocity
     VelocityAtmosphereNorm,
-    /// Inertial acceleration (X)                                         
+    /// Inertial acceleration (X)
     Acceleration1,
     /// Inertial acceleration (Y)
     Acceleration2,
     /// Inertial acceleration (Z)
     Acceleration3,
-    /// Total inertial acceleration                                   
+    /// Total inertial acceleration
     AccelerationNorm,
-    /// Thrust force in body frame (X)                                    
+    /// Thrust force in body frame (X)
     ThrustForceBody1,
     /// Thrust force in body frame (Y)
     ThrustForceBody2,
     /// Thrust force in body frame (Z)
     ThrustForceBody3,
-    /// Total thrust force in body frame                              
+    /// Total thrust force in body frame
     ThrustForceBodyNorm,
-    /// Aerodynamic force in body framen (X)                               
+    /// Aerodynamic force in body frame (X)
     AeroForceBody1,
-    /// Aerodynamic force in body framen (Y)
+    /// Aerodynamic force in body frame (Y)
     AeroForceBody2,
-    /// Aerodynamic force in body framen (Z)
+    /// Aerodynamic force in body frame (Z)
     AeroForceBody3,
-    /// Total aerodynamic force in body frame                         
+    /// Total aerodynamic force in body frame
     AeroForceBodyNorm,
-    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (X)                               
+    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (X)
     VehicleAccelerationBody1,
-    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Y)                               
+    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Y)
     VehicleAccelerationBody2,
-    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Z)                               
+    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Z)
     VehicleAccelerationBody3,
-    /// Total vehicle senses acceleration                             
+    /// Total vehicle sensed acceleration
     VehicleAccelerationBodyNorm,
-    /// Acceleration due to gravity (X)                                  
+    /// Acceleration due to gravity (X)
     GravityAcceleration1,
     /// Acceleration due to gravity (Y)
     GravityAcceleration2,
     /// Acceleration due to gravity (Z)
     GravityAcceleration3,
-    /// Total acceleration due to gravity                             
+    /// Total acceleration due to gravity
     GravityAccelerationNorm,
-    /// Total vehicle mass                                            
+    /// Total vehicle mass
     Mass,
-    /// Propellant mass                                               
+    /// Propellant mass
     PropellantMass,
-    /// Propellant massflow                                           
+    /// Propellant massflow
     Massflow,
-    /// Atmosphere temperature                                        
+    /// Atmosphere temperature
     Temperature,
-    /// Atmosphere pressure                                           
+    /// Atmosphere pressure
     Pressure,
-    /// Atmosphere density                                            
+    /// Atmosphere density
     Density,
-    /// Vehicle mach number                                           
+    /// Vehicle mach number
     MachNumber,
-    /// Dynamic pressure                                              
+    /// Dynamic pressure
     DynamicPressure,
-    /// Angle of attack                                               
+    /// Angle of attack
     Alpha,
-    /// Roll angle with respect to launch frame                       
+    /// Roll angle with respect to launch frame
     EulerAnglesRoll,
-    /// Yaw angle with respect to launch frame                        
+    /// Yaw angle with respect to launch frame
     EulerAnglesYaw,
-    /// Pitch angle with respect to launch frame                      
+    /// Pitch angle with respect to launch frame
     EulerAnglesPitch,
-    /// Computed auto-throttle                                        
+    /// Computed auto-throttle
     Throttle,
 }
 

@@ -447,7 +447,7 @@ inherit from:
            }
          ]
        },
-       "max_acceleration": -1, // in m/s^2, -1 for disabling
+       "max_acceleration": null, // in m/s^2, null for no limit
        "steering": {
        "roll": [ "time", [ 0, 0, 0 ] ], // in $\text{°}$
        "yaw": [ "time", [ 0, 0, 0 ] ], // in $\text{°}$
@@ -465,6 +465,7 @@ inherit from:
 Overwriting the propellant mass will also reset the consumed propellant.
 
 Setting a parameter to \json{null} is the same as not specifying it, so it will not be overwritten.
+The only exception is \json{"max_acceleration"}, where \json{null} switches the limit off.
 To remove a table, use an empty one, as shown for \json{"drag_coeff"} above. To disable thrust,
 remove the engines by setting them to \json{[]}.
 

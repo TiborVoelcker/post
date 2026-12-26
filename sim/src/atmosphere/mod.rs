@@ -120,7 +120,7 @@ impl Atmosphere {
 
     /// Calculate the velocity with respect to the atmosphere in m/s.
     ///
-    /// This is the the velocity with respect to the planet minus the static
+    /// This is the velocity with respect to the planet minus the static
     /// wind vector.
     pub fn velocity_atmosphere(&self, state: &State) -> Vector3<f64> {
         state.velocity_planet - self.wind
@@ -129,14 +129,14 @@ impl Atmosphere {
 
 #[cfg(test)]
 mod tests {
-    use crate::assert_almost_eq_rel;
+    use approx::assert_relative_eq;
 
     use super::*;
     use crate::example_data::DATA_POINTS;
 
     #[test]
     fn test_environment() {
-        const EPSILON: f64 = 0.001;
+        const TOLERANCE: f64 = 0.001;
 
         let atm = Atmosphere {
             model: AtmosphereModel::StandardAtmosphere1962,
@@ -154,14 +154,32 @@ mod tests {
                 ..Default::default()
             };
 
-            assert_almost_eq_rel!(atm.temperature(&state), data_point.temperature, EPSILON);
-            assert_almost_eq_rel!(atm.pressure(&state), data_point.pressure, EPSILON);
-            assert_almost_eq_rel!(atm.density(&state), data_point.density, EPSILON);
-            assert_almost_eq_rel!(atm.mach_number(&state), data_point.mach_number, EPSILON);
-            assert_almost_eq_rel!(
+            assert_relative_eq!(
+                atm.temperature(&state),
+                data_point.temperature,
+                max_relative = TOLERANCE
+            );
+            assert_relative_eq!(
+                atm.pressure(&state),
+                data_point.pressure,
+                max_relative = TOLERANCE
+            );
+            assert_relative_eq!(
+                atm.density(&state),
+                data_point.density,
+                max_relative = TOLERANCE
+            );
+            assert_relative_eq!(
+                atm.mach_number(&state),
+                data_point.mach_number,
+                epsilon = 1e-6,
+                max_relative = TOLERANCE
+            );
+            assert_relative_eq!(
                 atm.dynamic_pressure(&state),
                 data_point.dynamic_pressure,
-                EPSILON
+                epsilon = 1e-6,
+                max_relative = TOLERANCE
             );
 
             println!("ok");
