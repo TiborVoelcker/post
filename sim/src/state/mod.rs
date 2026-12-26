@@ -9,7 +9,9 @@
 
 mod variables;
 
-pub use variables::{ConditionVariable, StateVariable, TableVariable};
+pub use variables::{
+    AttitudeVariable, ConditionVariable, DynamicsVariable, StateVariable, TableVariable,
+};
 
 use nalgebra::{vector, SVector, Vector2, Vector3};
 
@@ -103,7 +105,7 @@ impl PrimaryState {
     /// Create the primary state from a time and state vector.
     ///
     /// The state vector contains the position, velocity and mass.
-    pub fn from_vec(time: Vector2<f64>, state: SVector<f64, 7>) -> Self {
+    pub(crate) fn from_vec(time: Vector2<f64>, state: SVector<f64, 7>) -> Self {
         Self {
             time: time[0],
             time_since_event: time[1],
@@ -114,7 +116,7 @@ impl PrimaryState {
     }
 
     /// Return a vector of the position, velocity and mass.
-    pub fn to_vec(&self) -> SVector<f64, 7> {
+    pub(crate) fn to_vec(&self) -> SVector<f64, 7> {
         vector![
             self.position[0],
             self.position[1],
@@ -130,7 +132,7 @@ impl PrimaryState {
 impl State {
     /// Return a vector of the primary state differentials: velocity,
     /// acceleration and mass flow.
-    pub fn to_differentials_vector(&self) -> SVector<f64, 7> {
+    pub(crate) fn to_differentials_vector(&self) -> SVector<f64, 7> {
         let velocity = self.primary.velocity;
         let acceleration = self.dynamics.acceleration;
         vector![

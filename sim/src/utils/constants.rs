@@ -1,6 +1,6 @@
 //! Constants used throughout the crate. The conversions and physical constants
 //! are either from [3, p. IV-7] or from
-//! https://physics.nist.gov/cuu/pdf/sp811.pdf p. 57-69 ff.
+//! <https://physics.nist.gov/cuu/pdf/sp811.pdf> p. 57-69 ff.
 
 // CONVERSIONS from https://physics.nist.gov/cuu/pdf/sp811.pdf p. 57-69 ff.
 pub const METER_PER_FOOT: f64 = 3.048e-01;

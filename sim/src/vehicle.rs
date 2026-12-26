@@ -225,7 +225,7 @@ impl Vehicle {
 pub struct Engine {
     /// Thrust vector incidence (angle between thrust vector and body frame)
     /// in rad. First entry is Pitch, second is Yaw.
-    incidence: [f64; 2],
+    pub incidence: [f64; 2],
     /// Vacuum thrust in N.
     pub thrust_vac: f64,
     /// Specific impulse in sec.

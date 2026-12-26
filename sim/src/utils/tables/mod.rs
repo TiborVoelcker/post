@@ -3,6 +3,8 @@
 mod deserialization;
 mod linear_interpolation;
 
+pub use init::TableInitError;
+
 use crate::state::{Attitude, FlightConditions, PrimaryState, TableVariable};
 use serde::Deserialize;
 use std::{default, fmt::Debug};
@@ -39,7 +41,7 @@ impl default::Default for TableData {
 impl Table {
     /// Retrieves a value from the table by interpolating based on the
     /// specified variables.
-    pub fn at(
+    pub(crate) fn at(
         &self,
         primary: &PrimaryState,
         conditions: &FlightConditions,
@@ -80,6 +82,7 @@ mod init {
     //! for the deserialization.
 
     use super::*;
+    use std::error::Error;
     use std::fmt::Display;
 
     /// Represents an error in initialization.
@@ -110,6 +113,8 @@ mod init {
             }
         }
     }
+
+    impl Error for TableInitError {}
 
     /// Helper function to validate the state variables and the corresponding
     /// table data.

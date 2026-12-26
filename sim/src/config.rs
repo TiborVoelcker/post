@@ -6,40 +6,42 @@
 
 use crate::state::{ConditionVariable, StateVariable};
 use crate::utils::constants::MIN_ALTITUDE;
-use crate::utils::Table;
-use crate::vehicle::Engine;
 use nalgebra::Vector3;
 use serde::{Deserialize, Deserializer};
 
-/// Configurations regarding the [`crate::planet::Planet`].
-#[derive(Debug, Default, Deserialize)]
+pub use crate::utils::{Interpolator, Table, TableData, TableInitError};
+pub use crate::vehicle::Engine;
+
+/// Configurations regarding the planet.
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanetConfig {
     /// Spherical earth model
-    /// See [`crate::planet`] for more information.
     #[default]
     Spherical,
     /// 1960 Fisher earth model (includes up to J2)
-    /// See [`crate::planet`] for more information.
     Fisher1960,
     /// Smithsonian earth model (includes up to J4)
-    /// See [`crate::planet`] for more information.
     Smithsonian,
     /// Use a custom implementation.
-    /// See [`crate::planet`] for more information.
     Custom {
+        /// Equatorial radius in m.
         equatorial_radius: f64,
+        /// Polar radius in m.
         polar_radius: f64,
+        /// Gravitational constant in m^3/s^2, followed by the gravitational
+        /// harmonics J2 to J4.
         gravitational_parameters: [f64; 4],
+        /// Rotation rate in rad/s.
         rotation_rate: f64,
     },
 }
 
-/// Configurations regarding the [`crate::atmosphere::Atmosphere`].
+/// Configurations regarding the atmosphere.
 /// The fields are `Option`s, as the values of the previous phase are used if
 /// they are not declared.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AtmosphereConfig {
     /// Whether the atmosphere model is enabled.
@@ -51,7 +53,7 @@ pub struct AtmosphereConfig {
 /// Configurations regarding the initialization.
 /// This will define the starting position and velocity of the vehicle, as well
 /// as the launch frame.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InitConfig {
     /// Geodetic latitude in °.
@@ -65,10 +67,10 @@ pub struct InitConfig {
     pub altitude: f64,
 }
 
-/// Configurations regarding the [`crate::vehicle::Vehicle`].
+/// Configurations regarding the vehicle.
 /// The fields are `Option`s, as the values of the previous phase are used if
 /// they are not declared.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VehicleConfig {
     /// Total mass at the beginning of the phase in kg, including propellant.
@@ -121,7 +123,7 @@ impl VehicleConfig {
     }
 }
 
-/// Configuration regarding the [`crate::steering::Steering`].
+/// Configuration regarding the steering.
 ///
 /// The orientation is calculated with cubic polynomials using 4 coefficients
 /// and a chosen state variable.
@@ -129,7 +131,7 @@ impl VehicleConfig {
 ///
 /// The fields are `Option`s, as the values of the previous phase are used if
 /// they are not declared.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SteeringConfig {
     /// State variable (unit X) and coefficients in °/X for the roll axis.
@@ -149,10 +151,10 @@ fn deserialize_nullable<'de, D: Deserializer<'de>>(
     Option::deserialize(deserializer).map(Some)
 }
 
-/// Configuration of the [`crate::phase::Phase`].
+/// Configuration of a phase.
 /// The fields are `Option`s, as the values of the previous phase are used if
 /// they are not declared.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhaseConfig {
     /// Initialization configuration.
@@ -186,7 +188,7 @@ impl PhaseConfig {
     ///
     /// # Errors
     /// The function errors with an explanation of the first invalid parameter.
-    pub fn validate(&self) -> Result<(), &'static str> {
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
         if let Some(init) = &self.init {
             if init.latitude.abs() > 90. {
                 return Err("`latitude` must be between -90° and 90°");

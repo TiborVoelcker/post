@@ -1,18 +1,22 @@
 //! Defines the [`Simulation`] struct which handles the simulation.
-//! Each simulation is split into multiple [`Phase`]s, which are sections of
-//! the simulation between two events.
-//! At each event, the configuration parameters can be changed which are loaded
-//! by the [`Simulation`] struct.
-//! The configuration is stored in the [`PhaseConfig`].
+//! Each simulation is split into multiple phases, which are sections of the
+//! simulation between two events.
+//! At each event, the configuration parameters can be changed. They are stored
+//! in one [`PhaseConfig`] per phase.
+//!
+//! - [`config`] contains everything which can be configured.
+//! - [`state`] contains everything which can be read during and after a flight.
+//! - The private module `phase` contains the equations of motion. It is the best
+//!   place to start reading the code.
 
 mod atmosphere;
-mod config;
+pub mod config;
 mod error;
 mod example_data;
 mod integration;
 mod phase;
 mod planet;
-mod state;
+pub mod state;
 mod steering;
 mod transformations;
 mod utils;
@@ -26,10 +30,42 @@ use state::State;
 use std::{error::Error, fs::File, io::BufReader, path::Path};
 
 /// Represents the simulation.
-#[derive(Debug, Default)]
+///
+/// # Examples
+/// Change the vehicle and the steering of a configuration file, and find the
+/// maximum dynamic pressure of the flight:
+/// ```
+/// use sim::config::SteeringConfig;
+/// use sim::state::ConditionVariable;
+/// use sim::Simulation;
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let mut simulation = Simulation::from_file("../utils/example.json")?;
+///
+/// let vehicle = simulation.config[0].vehicle.as_mut().unwrap();
+/// vehicle.mass = Some(1.83e6);
+/// simulation.config[1].steering = Some(SteeringConfig {
+///     pitch: Some((ConditionVariable::TimeSinceEvent, [-0.41, 0., 0.])),
+///     ..Default::default()
+/// });
+///
+/// let mut last_phase = 0;
+/// let mut max_dynamic_pressure: f64 = 0.;
+/// let final_state = simulation.run(|phase, state| {
+///     last_phase = phase;
+///     max_dynamic_pressure = max_dynamic_pressure.max(state.conditions.dynamic_pressure);
+/// })?;
+///
+/// assert_eq!(last_phase, simulation.config.len());
+/// println!("Maximum dynamic pressure: {max_dynamic_pressure} Pa");
+/// println!("Final altitude: {} m", final_state.conditions.altitude);
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Default, Clone)]
 pub struct Simulation {
     /// An array of each phase configuration.
-    config: Vec<PhaseConfig>,
+    pub config: Vec<PhaseConfig>,
 }
 
 impl Simulation {
@@ -38,36 +74,44 @@ impl Simulation {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
 
-        let config: Vec<PhaseConfig> = serde_json::from_reader(reader)?;
-        if config.is_empty() {
-            return Err("The configuration must contain at least one phase.".into());
-        }
+        let config = serde_json::from_reader(reader)?;
 
         Ok(Self { config })
     }
 
-    /// Runs the simulation. It will create each phase from the previous phase
-    /// and its configuration with [`Phase::new`] and run it with
-    /// [`Phase::run`].
+    /// Runs the simulation and returns the final state. Each phase continues
+    /// from the end of the previous one.
+    ///
+    /// After each time step, `on_step` is called with the number of the phase
+    /// (starting at 1) and the current state. It is not called for the state at
+    /// the beginning of a phase.
     ///
     /// # Errors
-    /// The function errors if a phase could not be simulated.
-    pub fn run(&self) -> Result<State, SimulationError> {
+    /// The function errors if a phase could not be simulated, or if there is no
+    /// phase.
+    pub fn run(&self, mut on_step: impl FnMut(usize, &State)) -> Result<State, SimulationError> {
         let mut prev_phase = None;
-        let mut phase = Phase::default();
         for (i, config) in self.config.iter().enumerate() {
-            println!("Starting Phase {}", i + 1);
+            let number = i + 1;
             let to_simulation_error = |reason| SimulationError {
-                phase: i + 1,
+                phase: number,
                 reason,
             };
-            phase = Phase::new(prev_phase, config).map_err(to_simulation_error)?;
-            phase.run().map_err(to_simulation_error)?;
+            let mut phase = Phase::new(prev_phase.as_ref(), config).map_err(to_simulation_error)?;
+            phase
+                .run(|state| on_step(number, state))
+                .map_err(to_simulation_error)?;
 
-            prev_phase = Some(&phase);
+            prev_phase = Some(phase);
         }
 
-        Ok(phase.state)
+        match prev_phase {
+            Some(phase) => Ok(phase.state),
+            None => Err(SimulationError {
+                phase: 1,
+                reason: PhaseError::MissingInit,
+            }),
+        }
     }
 }
 
@@ -88,7 +132,7 @@ mod tests {
         let config: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
 
         let sim = Simulation { config };
-        let state = sim.run().unwrap();
+        let state = sim.run(|_, _| ()).unwrap();
 
         assert_relative_eq!(state.conditions.altitude, TARGET_ALT, max_relative = 0.0001);
         assert_relative_eq!(

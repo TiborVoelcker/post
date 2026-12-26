@@ -8,7 +8,7 @@ use std::fmt::{Display, Formatter, Result};
 pub enum PhaseError {
     /// A parameter of the configuration is invalid. Contains the explanation.
     InvalidConfig(&'static str),
-    /// The first phase has no `init` configuration.
+    /// There is no first phase, or it has no `init` configuration.
     MissingInit,
     /// The maximum simulation time in sec passed before the phase ended.
     MaxTimeReached { max_time: f64 },
@@ -29,7 +29,10 @@ impl Display for PhaseError {
     fn fmt(&self, f: &mut Formatter) -> Result {
         match self {
             Self::InvalidConfig(message) => write!(f, "Invalid configuration: {message}."),
-            Self::MissingInit => write!(f, "The first phase must include \"init\"."),
+            Self::MissingInit => write!(
+                f,
+                "The first phase is missing or does not include \"init\"."
+            ),
             Self::MaxTimeReached { max_time } => write!(
                 f,
                 "The end criterion was not reached before \"max_time\" ({max_time} s). \
