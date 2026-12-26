@@ -40,6 +40,11 @@ mod data {
         pub acceleration: Vector3<f64>,
         pub propellant_mass: f64,
         pub massflow: f64,
+        #[expect(
+            dead_code,
+            reason = "reference value from the example, not compared by any test"
+        )]
+        pub vehicle_acceleration: Vector3<f64>,
         pub vehicle_acceleration_inertial: Vector3<f64>,
         pub throttle: f64,
         pub thrust_force: Vector3<f64>,
@@ -94,6 +99,7 @@ mod data {
                     -3.44430413e1,
                     1.89555780e1
                 ) * METER_PER_FOOT,
+                vehicle_acceleration: Vector3::new(3.97259353e1, 0., 0.) * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
@@ -128,6 +134,8 @@ mod data {
                     -3.61220822e1,
                     1.98788049e1
                 ) * METER_PER_FOOT,
+                vehicle_acceleration: Vector3::new(4.16607773e1, 0., -9.18942751e-3)
+                    * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
@@ -163,6 +171,8 @@ mod data {
                     2.52718812e1,
                     -5.28973288e0
                 ) * METER_PER_FOOT,
+                vehicle_acceleration: Vector3::new(9.65219834e1, 0., -5.65284984e-2)
+                    * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
@@ -198,6 +208,8 @@ mod data {
                     2.88519537e1,
                     -7.31265468e0
                 ) * METER_PER_FOOT,
+                vehicle_acceleration: Vector3::new(9.65219787e1, 0., -6.40507842e-2)
+                    * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
