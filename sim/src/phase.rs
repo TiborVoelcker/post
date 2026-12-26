@@ -15,7 +15,7 @@ use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
 
 /// Maximum number of steps to find the target value of the end criterion.
-const MAX_TARGET_TRIES: usize = 10_000;
+const MAX_TARGET_TRIES: usize = 100;
 
 /// Represents a phase.
 #[derive(Debug, Clone)]
