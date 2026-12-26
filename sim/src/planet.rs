@@ -7,16 +7,16 @@ use nalgebra::{vector, Vector3};
 
 /// Represents the planet.
 ///
-/// Its method use the parameters together with some state variables to
+/// Its methods use the parameters together with some state variables to
 /// calculate derived state variables.
 #[derive(Debug, Clone)]
 pub struct Planet {
-    /// The equatorial radius im m.
+    /// The equatorial radius in m.
     pub equatorial_radius: f64,
     /// The polar radius in m.
     pub polar_radius: f64,
     /// The gravitational harmonics J1 to J4. The first one is the
-    /// gravitational constant in mˆ3/sˆ2.
+    /// gravitational constant in m^3/s^2.
     gravitational_parameters: [f64; 4],
     /// The rotational rate in rad/s.
     pub rotation_rate: f64,
@@ -53,7 +53,7 @@ impl Planet {
 /// Defines the default implementation of a spherical earth.
 ///
 /// This means the equatorial radius is the same as the polar radius, and only
-/// the the gravitational constant is used.
+/// the gravitational constant is used.
 pub const EARTH_SPHERICAL: Planet = Planet {
     equatorial_radius: 2.0925741e7 * METER_PER_FOOT,
     polar_radius: 2.0925741e7 * METER_PER_FOOT,
@@ -72,7 +72,7 @@ const EARTH_FISHER_1960: Planet = Planet {
     rotation_rate: 7.29211e-5,
 };
 
-/// Defines the default implementation of the Smithsonial earth model, as
+/// Defines the default implementation of the Smithsonian earth model, as
 /// defined in [3, p. IV-1 f.].
 ///
 /// It uses gravitational harmonics up to J4.
@@ -150,27 +150,28 @@ impl Planet {
 
 #[cfg(test)]
 mod tests {
-    use crate::assert_almost_eq_rel;
+    use approx::assert_relative_eq;
 
     use super::*;
     use crate::example_data::DATA_POINTS;
 
     #[test]
     fn test_environment() {
-        const EPSILON: f64 = 0.0001;
+        const TOLERANCE: f64 = 0.0001;
 
         for data_point in DATA_POINTS.iter() {
             print!("Testing {} m altitude ... ", data_point.altitude);
 
-            assert_almost_eq_rel!(
+            assert_relative_eq!(
                 EARTH_SPHERICAL.altitude(data_point.position),
                 data_point.altitude,
-                EPSILON
+                epsilon = 0.01,
+                max_relative = TOLERANCE
             );
-            assert_almost_eq_rel!(
-                vec EARTH_SPHERICAL.gravity(data_point.position),
+            assert_relative_eq!(
+                EARTH_SPHERICAL.gravity(data_point.position),
                 data_point.gravity_acceleration(),
-                EPSILON
+                max_relative = TOLERANCE
             );
 
             println!("ok");

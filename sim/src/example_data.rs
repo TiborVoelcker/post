@@ -16,8 +16,8 @@ mod steering {
 }
 
 mod data {
-    use lazy_static::lazy_static;
     use nalgebra::Vector3;
+    use std::sync::LazyLock;
 
     use crate::planet::EARTH_SPHERICAL;
     use crate::utils::constants::*;
@@ -53,7 +53,7 @@ mod data {
         pub vehicle_idx: usize,
         pub steering_coeffs: [f64; 2],
         pub launch: [f64; 3],
-        pub max_acceleration: f64,
+        pub max_acceleration: Option<f64>,
     }
 
     impl DataPoint {
@@ -70,8 +70,8 @@ mod data {
         }
     }
 
-    lazy_static! {
-        pub static ref DATA_POINTS: [DataPoint; 4] = [
+    pub static DATA_POINTS: LazyLock<[DataPoint; 4]> = LazyLock::new(|| {
+        [
             DataPoint {
                 time: 0.,
                 time_since_event: 0.,
@@ -97,15 +97,15 @@ mod data {
                 vehicle_acceleration_inertial: Vector3::new(
                     5.70200852e0,
                     -3.44430413e1,
-                    1.89555780e1
+                    1.89555780e1,
                 ) * METER_PER_FOOT,
                 vehicle_acceleration: Vector3::new(3.97259353e1, 0., 0.) * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
-                    90_f64.to_radians()
+                    90_f64.to_radians(),
                 ],
-                max_acceleration: f64::INFINITY,
+                max_acceleration: None,
             },
             DataPoint {
                 time: 1.50000000e1,
@@ -132,16 +132,16 @@ mod data {
                 vehicle_acceleration_inertial: Vector3::new(
                     5.97065742e0,
                     -3.61220822e1,
-                    1.98788049e1
+                    1.98788049e1,
                 ) * METER_PER_FOOT,
                 vehicle_acceleration: Vector3::new(4.16607773e1, 0., -9.18942751e-3)
                     * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
-                    90_f64.to_radians()
+                    90_f64.to_radians(),
                 ],
-                max_acceleration: f64::INFINITY,
+                max_acceleration: None,
             },
             DataPoint {
                 time: 4.37456932e2,
@@ -169,16 +169,16 @@ mod data {
                 vehicle_acceleration_inertial: Vector3::new(
                     9.30045549e1,
                     2.52718812e1,
-                    -5.28973288e0
+                    -5.28973288e0,
                 ) * METER_PER_FOOT,
                 vehicle_acceleration: Vector3::new(9.65219834e1, 0., -5.65284984e-2)
                     * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
-                    90_f64.to_radians()
+                    90_f64.to_radians(),
                 ],
-                max_acceleration: 3. * STD_GRAVITY,
+                max_acceleration: Some(3. * STD_GRAVITY),
             },
             DataPoint {
                 time: 4.59264198e2,
@@ -206,17 +206,17 @@ mod data {
                 vehicle_acceleration_inertial: Vector3::new(
                     9.18182244e1,
                     2.88519537e1,
-                    -7.31265468e0
+                    -7.31265468e0,
                 ) * METER_PER_FOOT,
                 vehicle_acceleration: Vector3::new(9.65219787e1, 0., -6.40507842e-2)
                     * METER_PER_FOOT,
                 launch: [
                     28.5_f64.to_radians(),
                     279.4_f64.to_radians(),
-                    90_f64.to_radians()
+                    90_f64.to_radians(),
                 ],
-                max_acceleration: 3. * STD_GRAVITY,
+                max_acceleration: Some(3. * STD_GRAVITY),
             },
-        ];
-    }
+        ]
+    });
 }

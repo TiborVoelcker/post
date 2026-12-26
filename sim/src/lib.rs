@@ -1,5 +1,5 @@
 //! Defines the [`Simulation`] struct which handles the simulation.
-//! Each simulation is split into multiple [`Phase`]s, which is are sections of
+//! Each simulation is split into multiple [`Phase`]s, which are sections of
 //! the simulation between two events.
 //! At each event, the configuration parameters can be changed which are loaded
 //! by the [`Simulation`] struct.
@@ -61,6 +61,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use crate::example_data::DATA_POINTS;
+    use approx::assert_relative_eq;
 
     use super::*;
 
@@ -76,8 +77,8 @@ mod tests {
         let sim = Simulation { config };
         let state = sim.run();
 
-        assert_almost_eq_rel!(state.altitude, TARGET_ALT, 0.0001);
-        assert_almost_eq_rel!(state.velocity.norm(), TARGET_VEL, 0.00001);
-        assert_almost_eq_rel!(state.time, DATA_POINTS[3].time, 0.00002);
+        assert_relative_eq!(state.altitude, TARGET_ALT, max_relative = 0.0001);
+        assert_relative_eq!(state.velocity.norm(), TARGET_VEL, max_relative = 0.00001);
+        assert_relative_eq!(state.time, DATA_POINTS[3].time, max_relative = 0.00002);
     }
 }

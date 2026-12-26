@@ -35,8 +35,8 @@ pub struct Phase {
     launch: [f64; 3],
     /// The integrator used to integrate the equations of motion.
     integrator: Integrator,
-    /// The specified maximum acceleration allowed in m/s^2.
-    max_acceleration: f64,
+    /// The specified maximum acceleration allowed in m/s^2, if there is a limit.
+    max_acceleration: Option<f64>,
     /// The specified time step size in sec.
     stepsize: f64,
     /// The specified maximum simulation time in sec.
@@ -52,11 +52,11 @@ impl Phase {
     /// primary state (set by the integrator) is set. This function will slowly
     /// fill the state incrementally.
     ///
-    /// This function will call all the other function of the [`Planet`],
+    /// This function will call all the other functions of the [`Planet`],
     /// [`Vehicle`], [`Atmosphere`] and [`Steering`]. See the different modules
     /// for their methods.
     ///
-    /// Most function require some state variables directly. But the atmosphere
+    /// Most functions require some state variables directly. But the atmosphere
     /// functions, the steering calculations and aero force calculations
     /// require the complete state. As some state variables are not set yet,
     /// this is not really safe and should be changed.
@@ -70,7 +70,6 @@ impl Phase {
         state.velocity_planet = self.planet.velocity_planet(state.position, state.velocity);
         state.altitude = self.planet.altitude(state.position);
         state.altitude_geopotential = self.planet.geopotential_altitude(state.position);
-        state.velocity_planet = self.planet.velocity_planet(state.position, state.velocity);
         state.propellant_mass = state.mass - self.vehicle.structure_mass;
 
         // Gravity acceleration
@@ -105,9 +104,8 @@ impl Phase {
         // Vehicle acceleration
         state.vehicle_acceleration_body =
             (state.aero_force_body + state.thrust_force_body) / state.mass;
-        if state.vehicle_acceleration_body.norm() > self.max_acceleration * 1.001
-            || state.throttle.is_nan()
-        {
+        let is_exceeded = |max: f64| state.vehicle_acceleration_body.norm() > max * 1.001;
+        if self.max_acceleration.is_some_and(is_exceeded) || state.throttle.is_nan() {
             // Intersection would require negative thrust
             panic!("Could not stay in max. acceleration (check aero forces)")
         }
@@ -221,7 +219,7 @@ impl Phase {
 
     /// Runs the Phase.
     ///
-    /// This function repeatedly run [`Phase::step`] until the phase has ended.
+    /// This function repeatedly runs [`Phase::step`] until the phase has ended.
     /// Also, it will write the current time step to output.
     pub fn run(&mut self) {
         // Calculate initial full state
@@ -248,7 +246,7 @@ impl Default for Phase {
         Self {
             state: State::default(),
             vehicle: Vehicle::default(),
-            max_acceleration: f64::INFINITY,
+            max_acceleration: None,
             steering: Steering::default(),
             planet: Planet::default(),
             launch: [0., 0., 0.],
@@ -292,11 +290,7 @@ impl Phase {
             }
         }
         if let Some(config) = config.max_acceleration {
-            if config == -1. {
-                phase.max_acceleration = f64::INFINITY;
-            } else {
-                phase.max_acceleration = config;
-            }
+            phase.max_acceleration = config;
         }
         if let Some(config) = &config.steering {
             phase.steering.update_with_config(config);
@@ -376,7 +370,7 @@ mod tests {
     use crate::config::{PlanetConfig, SteeringConfig};
     use crate::example_data::DATA_POINTS;
     use crate::transformations::inertial_to_launch;
-    use crate::{assert_almost_eq_abs, assert_almost_eq_rel};
+    use approx::{assert_abs_diff_eq, assert_relative_eq};
 
     #[test]
     fn init_on_oblate_planet() {
@@ -392,14 +386,14 @@ mod tests {
         });
         let position = phase.state.position;
 
-        assert_almost_eq_abs!(phase.planet.altitude(position), 5000., 1e-6);
+        assert_abs_diff_eq!(phase.planet.altitude(position), 5000., epsilon = 1e-6);
 
         // The launch frame's x-axis is normal to the ellipsoid
         let (a, b) = (phase.planet.equatorial_radius, phase.planet.polar_radius);
         let normal = position.component_div(&vector![a * a, a * a, b * b]);
         let [lat, long, az] = phase.launch;
         let vertical = inertial_to_launch(lat, long, az) * normal.normalize();
-        assert_almost_eq_abs!(vec vertical, Vector3::<f64>::x(), 1e-9);
+        assert_abs_diff_eq!(vertical, Vector3::<f64>::x(), epsilon = 1e-9);
     }
 
     #[test]
@@ -410,16 +404,32 @@ mod tests {
 
         let mut phase = Phase::new(None, &configs[0]);
 
-        assert_almost_eq_rel!(phase.state.mass, DATA_POINTS[0].mass, 0.001);
-        assert_almost_eq_rel!(vec phase.state.position, DATA_POINTS[0].position, 0.001);
-        assert_almost_eq_rel!(vec phase.state.velocity, DATA_POINTS[0].velocity, 0.001);
+        assert_relative_eq!(phase.state.mass, DATA_POINTS[0].mass, max_relative = 0.001);
+        assert_relative_eq!(
+            phase.state.position,
+            DATA_POINTS[0].position,
+            max_relative = 0.001
+        );
+        assert_relative_eq!(
+            phase.state.velocity,
+            DATA_POINTS[0].velocity,
+            max_relative = 0.001
+        );
 
         phase.run();
 
         assert_eq!(phase.state.time, DATA_POINTS[1].time);
-        assert_almost_eq_rel!(phase.state.mass, DATA_POINTS[1].mass, 0.001);
-        assert_almost_eq_rel!(vec phase.state.position, DATA_POINTS[1].position, 0.001);
-        assert_almost_eq_rel!(vec phase.state.velocity, DATA_POINTS[1].velocity, 0.001);
+        assert_relative_eq!(phase.state.mass, DATA_POINTS[1].mass, max_relative = 0.001);
+        assert_relative_eq!(
+            phase.state.position,
+            DATA_POINTS[1].position,
+            max_relative = 0.001
+        );
+        assert_relative_eq!(
+            phase.state.velocity,
+            DATA_POINTS[1].velocity,
+            max_relative = 0.001
+        );
     }
 
     #[test]
@@ -452,14 +462,22 @@ mod tests {
 
         phase.run();
 
-        assert_almost_eq_rel!(
+        assert_relative_eq!(
             phase.state.time_since_event,
             DATA_POINTS[3].time_since_event,
-            0.001
+            max_relative = 0.001
         );
-        assert_almost_eq_rel!(phase.state.mass, DATA_POINTS[3].mass, 0.001);
-        assert_almost_eq_rel!(vec phase.state.position, DATA_POINTS[3].position, 0.001);
-        assert_almost_eq_rel!(vec phase.state.velocity, DATA_POINTS[3].velocity, 0.001);
+        assert_relative_eq!(phase.state.mass, DATA_POINTS[3].mass, max_relative = 0.001);
+        assert_relative_eq!(
+            phase.state.position,
+            DATA_POINTS[3].position,
+            max_relative = 0.001
+        );
+        assert_relative_eq!(
+            phase.state.velocity,
+            DATA_POINTS[3].velocity,
+            max_relative = 0.001
+        );
     }
 
     /// First phase of the example. It climbs from the launch pad to 284 m at
@@ -480,8 +498,17 @@ mod tests {
         phase.reset();
         phase.run();
 
-        assert_almost_eq_rel!(phase.state.altitude, 100_f64, 1e-5);
+        assert_relative_eq!(phase.state.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.time > 15.);
+    }
+
+    #[test]
+    fn null_switches_max_acceleration_off() {
+        let mut phase = first_phase();
+        phase.max_acceleration = Some(30.);
+
+        let config = serde_json::from_str(r#"{"max_acceleration": null}"#).unwrap();
+        assert_eq!(Phase::new(Some(&phase), &config).max_acceleration, None);
     }
 
     #[test]

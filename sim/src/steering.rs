@@ -1,11 +1,11 @@
-//! Defines the [`Steering`] struct which handles the vehicles orientation.
+//! Defines the [`Steering`] struct which handles the vehicle's orientation.
 
 use crate::{config::SteeringConfig, state::StateVariable, State};
 
 /// Handles the vehicle orientation for each axis.
 ///
 /// It calculates the orientation with cubic polynomials using 4 coefficients
-/// and a chosen state variables.
+/// and a chosen state variable.
 /// The coefficients are stored in ascending order: c0 + c1*y + c2*y^2 + c3*y^3
 #[derive(Debug, Default, Clone)]
 pub struct Steering {
@@ -60,7 +60,7 @@ impl Steering {
             .sum()
     }
 
-    /// Calculates the euler angles in rad in the order: Roll, Pitch, Yaw.
+    /// Calculates the euler angles in rad in the order: Roll, Yaw, Pitch.
     ///
     /// Calls [`Steering::calc_coeff`] for each axis.
     pub fn euler_angles(&self, state: &State) -> [f64; 3] {
@@ -74,7 +74,7 @@ impl Steering {
 
 #[cfg(test)]
 mod tests {
-    use crate::assert_almost_eq_rel;
+    use approx::assert_relative_eq;
     use nalgebra::Vector3;
 
     use super::*;
@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn test_steering() {
-        const EPSILON: f64 = 0.001;
+        const TOLERANCE: f64 = 0.001;
 
         let mut steer = Steering::default();
 
@@ -109,7 +109,7 @@ mod tests {
             let output_euler = Vector3::from_column_slice(&steer.euler_angles(&state));
             let target_euler = Vector3::from_column_slice(&state.euler_angles);
 
-            assert_almost_eq_rel!(vec output_euler, target_euler, EPSILON);
+            assert_relative_eq!(output_euler, target_euler, max_relative = TOLERANCE);
 
             println!("ok");
         }

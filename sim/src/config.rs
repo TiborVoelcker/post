@@ -8,7 +8,7 @@ use crate::state::StateVariable;
 use crate::utils::Table;
 use crate::vehicle::Engine;
 use nalgebra::Vector3;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// Configurations regarding the [`crate::planet::Planet`].
 #[derive(Debug, Default, Deserialize)]
@@ -91,7 +91,7 @@ pub struct VehicleConfig {
 /// Configuration regarding the [`crate::steering::Steering`].
 ///
 /// The orientation is calculated with cubic polynomials using 4 coefficients
-/// and a chosen state variables.
+/// and a chosen state variable.
 /// The coefficients are stored in ascending order: c1*y + c2*y^2 + c3*y^3
 ///
 /// The fields are `Option`s, as the values of the previous phase are used if
@@ -105,6 +105,15 @@ pub struct SteeringConfig {
     pub yaw: Option<(StateVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the pitch axis.
     pub pitch: Option<(StateVariable, [f64; 3])>,
+}
+
+/// Deserializes a field which is present in the configuration file, where
+/// `null` is a value of its own. Together with `#[serde(default)]`, a missing
+/// field is `None` and `null` is `Some(None)`.
+fn deserialize_nullable<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<f64>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 /// Configuration of the [`crate::phase::Phase`].
@@ -123,8 +132,10 @@ pub struct PhaseConfig {
     pub planet_model: Option<PlanetConfig>,
     /// Atmosphere configuration.
     pub atmosphere: Option<AtmosphereConfig>,
-    /// Maximum allowed acceleration in m/s^2.
-    pub max_acceleration: Option<f64>,
+    /// Maximum allowed acceleration in m/s^2. `Some(None)` (`null` in the
+    /// configuration file) switches the limit off.
+    #[serde(default, deserialize_with = "deserialize_nullable")]
+    pub max_acceleration: Option<Option<f64>>,
     /// Default integrator step size in sec.
     pub stepsize: Option<f64>,
     /// Maximum simulation time in sec. The simulation is aborted if a phase

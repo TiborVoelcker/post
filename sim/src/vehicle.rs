@@ -50,7 +50,7 @@ fn side_side_angle(a: f64, b: f64, alpha: f64) -> Option<f64> {
 
 /// Represents the vehicle.
 ///
-/// Its method use the parameters together with some state variables to
+/// Its methods use the parameters together with some state variables to
 /// calculate derived state variables.
 #[derive(Debug, Default, Clone)]
 pub struct Vehicle {
@@ -141,7 +141,7 @@ impl Vehicle {
     }
 
     /// Calculates the throttle setting to stay within the specified maximum
-    /// acceleration.
+    /// acceleration. Without a limit, the throttle is 1.
     ///
     /// The function first splits the forces into the vacuum thrust, which can
     /// be throttled, and the fixed forces, which cannot (aerodynamic force and
@@ -158,11 +158,15 @@ impl Vehicle {
     /// it could have resulted in an invalid acceleration.
     pub fn auto_throttle(
         &self,
-        max_acceleration: f64,
+        max_acceleration: Option<f64>,
         mass: f64,
         pressure_atmos: f64,
         aero: Vector3<f64>,
     ) -> f64 {
+        let Some(max_acceleration) = max_acceleration else {
+            return 1.;
+        };
+
         let max_thrust = self.vacuum_thrust();
 
         if max_thrust == Vector3::zeros() {
@@ -251,15 +255,15 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assert_almost_eq_rel;
     use crate::config::PhaseConfig;
     use crate::example_data::DATA_POINTS;
     use crate::transformations::inertial_to_body;
+    use approx::assert_relative_eq;
 
     #[test]
     fn alpha_in_backward_flight() {
         let alpha = Vehicle::alpha(vector![-10., 0., 10.]);
-        assert_almost_eq_rel!(alpha, 0.75 * PI, 1e-9);
+        assert_relative_eq!(alpha, 0.75 * PI, max_relative = 1e-9);
     }
 
     #[test]
@@ -280,7 +284,7 @@ mod tests {
 
     #[test]
     fn test_force() {
-        const EPSILON: f64 = 0.0005;
+        const TOLERANCE: f64 = 0.0005;
 
         let str = include_str!("../../utils/example.json");
 
@@ -302,7 +306,7 @@ mod tests {
             let inertial_to_body = inertial_to_body(data_point.launch, data_point.euler_angles);
             let vehicle = &vehicles[data_point.vehicle_idx];
 
-            assert_almost_eq_rel!(
+            assert_relative_eq!(
                 vehicle.auto_throttle(
                     data_point.max_acceleration,
                     data_point.mass,
@@ -310,23 +314,28 @@ mod tests {
                     data_point.aero_force
                 ),
                 data_point.throttle,
-                EPSILON
+                max_relative = TOLERANCE
             );
-            assert_almost_eq_rel!(
+            assert_relative_eq!(
                 vehicle.massflow(data_point.throttle),
                 data_point.massflow,
-                EPSILON
+                max_relative = TOLERANCE
             );
-            assert_almost_eq_rel!(
+            assert_relative_eq!(
                 data_point.mass - vehicle.structure_mass,
                 data_point.propellant_mass,
-                EPSILON
+                epsilon = 0.01,
+                max_relative = TOLERANCE
             );
-            assert_almost_eq_rel!(vec vehicle.thrust_force(data_point.throttle, data_point.pressure), data_point.thrust_force, EPSILON);
-            assert_almost_eq_rel!(
+            assert_relative_eq!(
+                vehicle.thrust_force(data_point.throttle, data_point.pressure),
+                data_point.thrust_force,
+                max_relative = TOLERANCE
+            );
+            assert_relative_eq!(
                 Vehicle::alpha(inertial_to_body.transform_vector(&data_point.velocity_planet())),
                 data_point.alpha.to_radians(),
-                EPSILON
+                max_relative = TOLERANCE
             );
 
             let state = State {
@@ -337,7 +346,11 @@ mod tests {
                 ..Default::default()
             };
 
-            assert_almost_eq_rel!(vec vehicle.aero_force(&state), state.aero_force_body, EPSILON);
+            assert_relative_eq!(
+                vehicle.aero_force(&state),
+                state.aero_force_body,
+                max_relative = TOLERANCE
+            );
 
             println!("ok");
         }
@@ -367,9 +380,9 @@ mod tests {
         let vehicle = simple_vehicle();
         let aero = vector![-80., 20., -40.];
 
-        let throttle = vehicle.auto_throttle(50., 10., 100., aero);
+        let throttle = vehicle.auto_throttle(Some(50.), 10., 100., aero);
         let force = vehicle.thrust_force(throttle, 100.) + aero;
 
-        assert_almost_eq_rel!(force.norm() / 10., 50_f64, 1e-9);
+        assert_relative_eq!(force.norm() / 10., 50., max_relative = 1e-9);
     }
 }

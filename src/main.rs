@@ -8,7 +8,7 @@
 //! links or the left panel to find out more.
 //!
 //! __Info:__ The references refer to the references in the user manual.
-//! Although there should be ony one reference: [3] which is the formulation
+//! Although there should be only one reference: [3] which is the formulation
 //! manual.
 
 use std::error::Error;
@@ -26,7 +26,7 @@ struct Cli {
 }
 
 /// The main entry point for the CLI.
-/// Parses the CLI options and calls the appropiate function
+/// Parses the CLI options and calls the appropriate function
 /// from the [`sim`] crate.
 ///
 /// # Errors
