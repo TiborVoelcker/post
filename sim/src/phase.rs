@@ -14,6 +14,9 @@ use crate::transformations::{inertial_to_body, inertial_to_planet};
 use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
 
+/// Maximum number of steps to find the target value of the end criterion.
+const MAX_TARGET_TRIES: usize = 10_000;
+
 /// Represents a phase.
 #[derive(Debug, Clone)]
 pub struct Phase {
@@ -34,17 +37,12 @@ pub struct Phase {
     integrator: Integrator,
     /// The specified maximum acceleration allowed in m/s^2.
     max_acceleration: f64,
-    /// The step size of the current time step in sec.
-    /// It is adjusted at the end of a phase to satisfy the end criterion.
-    stepsize: f64,
     /// The specified time step size in sec.
-    base_stepsize: f64,
+    stepsize: f64,
     /// The specified maximum simulation time in sec.
     max_time: f64,
     /// The variable and its target value to end the current phase.
     end_criterion: (StateVariable, f64),
-    /// The number of tries to hit the target value.
-    end_criterion_tries: usize,
     /// Whether the current phase has ended.
     pub ended: bool,
 }
@@ -133,37 +131,66 @@ impl Phase {
         self.distance_to_target(state).abs() < 1e-3
     }
 
-    /// Estimates the time until the target value is reached.
-    ///
-    /// It does this by estimating the derivative of the cost function (meaning
-    /// the difference between current and target value) using the change over
-    /// the last timestep.
-    fn time_to_go(&self, old_state: &State, new_state: &State) -> f64 {
-        let y_t = self.distance_to_target(old_state);
-        let y_t_1 = self.distance_to_target(new_state);
-        let dt = self.stepsize;
-
-        -y_t * dt / (y_t_1 - y_t)
-    }
-
-    /// Checks whether the target value was crossed between the two states.
+    /// Checks whether the target value was crossed between the current state and
+    /// `new_state`.
     ///
     /// A target value which was already passed before the phase started is only
     /// crossed if the variable returns to it.
-    fn target_is_crossed(&self, old_state: &State, new_state: &State) -> bool {
-        self.distance_to_target(old_state) * self.distance_to_target(new_state) < 0.
+    fn target_is_crossed(&self, new_state: &State) -> bool {
+        self.distance_to_target(&self.state) * self.distance_to_target(new_state) < 0.
+    }
+
+    /// Estimates the time from the current state until the target value is
+    /// reached, according to [3, eq. VI-1].
+    ///
+    /// It does this by estimating the derivative of the distance to the target
+    /// using the change to `new_state`, which is `stepsize` ahead.
+    fn time_to_go(&self, new_state: &State, stepsize: f64) -> f64 {
+        let y_t = self.distance_to_target(&self.state);
+        let y_t_1 = self.distance_to_target(new_state);
+
+        -y_t * stepsize / (y_t_1 - y_t)
+    }
+
+    /// Integrates the equations of motion for one time step, starting from the
+    /// current state.
+    fn integrate(&self, stepsize: f64) -> State {
+        self.integrator
+            .step(|state| self.system(state), &self.state, stepsize)
+    }
+
+    /// Finds the state where the target value is reached, given a `state` which
+    /// overshot it, according to [3, p. VI-3 f.].
+    ///
+    /// If a step crosses the target, it is tried again with the step size from
+    /// [`Phase::time_to_go`]. Otherwise, the search continues from the new
+    /// state.
+    fn find_target(&mut self, mut state: State) -> State {
+        let mut stepsize = self.stepsize;
+
+        for _ in 0..MAX_TARGET_TRIES {
+            if self.target_is_reached(&state) {
+                return state;
+            }
+
+            if self.target_is_crossed(&state) {
+                stepsize = self.time_to_go(&state, stepsize);
+            } else {
+                self.state = state;
+            }
+            state = self.integrate(stepsize);
+        }
+
+        panic!("Could not find zero crossing of event")
     }
 
     /// Does one integration step.
     ///
-    /// It integrates the equations of motion for one time step. Then, it
-    /// checks whether the end criterion is satisfied. If it is, the phase has
-    /// ended.
-    /// If the last time step overshot the target (checked with
-    /// [`Phase::target_is_crossed`]), the time step is discarded and a new step
-    /// size is calculated with [`Phase::time_to_go`].
-    /// Otherwise it will simply do another time step until one of the above
-    /// occurs.
+    /// It integrates the equations of motion for one time step. If the step
+    /// crossed the target value of the end criterion, it is replaced by the
+    /// state which reaches the target (see [`Phase::find_target`]). If the
+    /// target is reached, the phase has ended. Otherwise, it is aborted if the
+    /// maximum simulation time has passed.
     pub fn step(&mut self) {
         if self.ended {
             panic!("Phase already has ended")
@@ -175,33 +202,20 @@ impl Phase {
             return;
         }
 
-        let state = self
-            .integrator
-            .step(|state| self.system(state), &self.state, self.stepsize);
+        let mut state = self.integrate(self.stepsize);
 
-        if self.target_is_reached(&state) {
-            // We found a good last stepsize. Phase has ended.
-            self.ended = true;
-            self.state = state;
-        } else if self.target_is_crossed(&self.state, &state) {
-            // The stepsize was too big, try again.
-            if self.end_criterion_tries > 20 {
-                panic!("Could not find zero crossing of event")
-            }
+        if self.target_is_crossed(&state) {
+            state = self.find_target(state);
+        }
 
-            self.stepsize = self.time_to_go(&self.state, &state);
-            self.end_criterion_tries += 1;
-        } else {
-            // Normal step, still more steps to go.
-            self.state = state;
+        self.ended = self.target_is_reached(&state);
+        self.state = state;
 
-            // Once the target was crossed, it is reached within the time step.
-            if self.end_criterion_tries == 0 && self.state.time > self.max_time {
-                panic!(
-                    "Phase did not reach its end criterion before the max. time of {} s",
-                    self.max_time
-                )
-            }
+        if !self.ended && self.state.time > self.max_time {
+            panic!(
+                "Phase did not reach its end criterion before the max. time of {} s",
+                self.max_time
+            )
         }
     }
 
@@ -241,10 +255,8 @@ impl Default for Phase {
             atmosphere: Atmosphere::default(),
             integrator: Integrator::RK4,
             stepsize: 1.,
-            base_stepsize: 1.,
             max_time: 1e5,
             end_criterion: (StateVariable::TimeSinceEvent, 0.),
-            end_criterion_tries: 0,
             ended: false,
         }
     }
@@ -290,7 +302,7 @@ impl Phase {
             phase.steering.update_with_config(config);
         }
         if let Some(config) = config.stepsize {
-            phase.base_stepsize = config;
+            phase.stepsize = config;
         }
         if let Some(config) = config.max_time {
             phase.max_time = config;
@@ -314,14 +326,11 @@ impl Phase {
     /// Reset the phase.
     ///
     /// It will set the time since last event to zero, initialize the steering
-    /// with [`Steering::init`], resets the step size, resets the tries
-    /// to reach the end criterion and sets `ended` to false.
+    /// with [`Steering::init`] and sets `ended` to false.
     fn reset(&mut self) {
         self.state.time_since_event = 0.;
-        self.stepsize = self.base_stepsize;
         self.steering.init(self.state.euler_angles);
         self.ended = false;
-        self.end_criterion_tries = 0;
     }
 
     /// Initialize the phase.
