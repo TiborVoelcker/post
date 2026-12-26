@@ -1,4 +1,7 @@
-//! Handles the deserialization of the tables. It uses serde's `derive`.
+//! Handles the deserialization of the tables. It defines a [`TableUnchecked`],
+//! which can be serialized automatically with serde's `derive`.
+//!
+//! A normal table is then build from that with `try_new`.
 
 use super::init::TableInitError;
 use super::*;

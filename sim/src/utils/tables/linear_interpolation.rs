@@ -27,6 +27,7 @@ fn get_idx(val_arr: &[f64], val: f64) -> (usize, usize) {
 }
 
 /// Linear interpolation.
+///
 /// __Attention:__ Assumes that arrays in `arr` are sorted.
 pub fn interpolate(arr: &[&[f64]], at: &[f64], data: &TableData) -> f64 {
     assert_eq!(arr.len(), at.len(), "length of `arr` and `at` must match.");
