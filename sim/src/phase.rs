@@ -305,15 +305,6 @@ impl Phase {
     ///
     /// Only the first phase will be initialized. The function initializes the
     /// launch frame and sets the state position and velocity.
-    ///
-    /// The launch frame uses the geodetic latitude, so that its x-axis is the
-    /// local vertical (see [3, p. III-3]). The position uses the geocentric
-    /// latitude (see [3, eq. VI-4 f.]).
-    ///
-    /// __Attention:__ [3, eq. VI-4] calculates the geocentric latitude with
-    /// `atan(k^2 * tan(lat))`. This is only correct for `k = R_P / R_E`, while
-    /// [3, eq. IV-1] defines `k = (R_E / R_P)^2`. The latter is used here, so
-    /// the geocentric latitude is `atan(tan(lat) / k)`.
     pub fn init(&mut self, config: &InitConfig) -> &mut Self {
         let (lat, long, az) = (
             config.latitude.to_radians(),
@@ -323,6 +314,8 @@ impl Phase {
 
         let k = (self.planet.equatorial_radius / self.planet.polar_radius).powi(2);
 
+        // [3, eq. VI-4] gives `atan(k^2 * tan(lat))`, which requires `k = R_P / R_E`.
+        // With `k = (R_E / R_P)^2` from [3, eq. IV-1], we get `atan(tan(lat) / k)`.
         let geocentric_lat = f64::atan(lat.tan() / k);
 
         self.launch = [lat, long, az];
