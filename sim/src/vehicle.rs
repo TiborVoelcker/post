@@ -266,7 +266,8 @@ mod tests {
     fn drag_without_lift_table() {
         let vehicle = Vehicle {
             reference_area: 2.,
-            drag_coeff: serde_json::from_str(r#"{"x": ["time", [0]], "data": [0.5]}"#).unwrap(),
+            drag_coeff: serde_json::from_str(r#"{"vars": [["time", [0]]], "data": [0.5]}"#)
+                .unwrap(),
             ..Default::default()
         };
         let state = State {
