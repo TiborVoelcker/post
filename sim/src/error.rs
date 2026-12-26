@@ -6,6 +6,8 @@ use std::fmt::{Display, Formatter, Result};
 /// Reason why a phase could not be simulated.
 #[derive(Debug, PartialEq)]
 pub enum PhaseError {
+    /// A parameter of the configuration is invalid. Contains the explanation.
+    InvalidConfig(&'static str),
     /// The first phase has no `init` configuration.
     MissingInit,
     /// The maximum simulation time in sec passed before the phase ended.
@@ -26,6 +28,7 @@ pub enum PhaseError {
 impl Display for PhaseError {
     fn fmt(&self, f: &mut Formatter) -> Result {
         match self {
+            Self::InvalidConfig(message) => write!(f, "Invalid configuration: {message}."),
             Self::MissingInit => write!(f, "The first phase must include \"init\"."),
             Self::MaxTimeReached { max_time } => write!(
                 f,

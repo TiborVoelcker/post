@@ -21,7 +21,7 @@ use nalgebra::{vector, Vector3};
 const MAX_TARGET_TRIES: usize = 20;
 
 /// Altitude in m below which the simulation is aborted.
-const MIN_ALTITUDE: f64 = -5000. * METER_PER_FOOT;
+pub const MIN_ALTITUDE: f64 = -5000. * METER_PER_FOOT;
 
 /// Represents a phase.
 #[derive(Debug, Clone)]
@@ -313,7 +313,13 @@ impl Default for Phase {
 impl Phase {
     /// Create a new phase from the previous phase and a configuration. The
     /// phase is ready to run.
+    ///
+    /// # Errors
+    /// The function errors if a parameter is invalid, either on its own or in
+    /// combination with the parameters of the previous phase.
     pub fn new(prev_phase: Option<&Phase>, config: &PhaseConfig) -> Result<Self, PhaseError> {
+        config.validate().map_err(PhaseError::InvalidConfig)?;
+
         let mut phase;
         if let Some(prev_phase) = prev_phase {
             phase = prev_phase.clone();
@@ -362,6 +368,12 @@ impl Phase {
         if prev_phase.is_none() {
             let config = config.init.as_ref().ok_or(PhaseError::MissingInit)?;
             phase.init(config);
+        }
+
+        if phase.state.mass <= 0. {
+            return Err(PhaseError::InvalidConfig(
+                "the sum of `structure_mass` and `propellant_mass` must be positive",
+            ));
         }
 
         phase.reset();
@@ -553,6 +565,29 @@ mod tests {
 
         assert_relative_eq!(phase.state.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.time > 15.);
+    }
+
+    #[test]
+    fn invalid_config_names_the_parameter() {
+        let engine = r#"{"incidence": [0, 0], "thrust_vac": 0, "isp_vac": 0, "exit_area": 0}"#;
+        let cases = [
+            (r#"{"stepsize": 0}"#, "`stepsize`"),
+            (r#"{"max_acceleration": -1}"#, "`max_acceleration`"),
+            (
+                r#"{"vehicle": {"structure_mass": 0, "propellant_mass": 0}}"#,
+                "`structure_mass`",
+            ),
+            (
+                &format!(r#"{{"vehicle": {{"engines": [{engine}]}}}}"#),
+                "`isp_vac`",
+            ),
+        ];
+
+        for (config, parameter) in cases {
+            let config = serde_json::from_str(config).unwrap();
+            let error = Phase::new(Some(&first_phase()), &config).unwrap_err();
+            assert!(error.to_string().contains(parameter), "{error}");
+        }
     }
 
     #[test]
