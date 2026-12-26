@@ -180,7 +180,7 @@ thrust in the body frame
 \gls{A_TB} is then calculated with \[
   A_{TB} = \frac1m\sum_{i}^{N_{eng}} T_i
   \begin{bmatrix}{}
-    \cos i_p \cos i_p \\
+    \cos i_y \cos i_p \\
     \sin i_y          \\
     \cos i_y \sin i_p
   \end{bmatrix}_i,
@@ -188,12 +188,12 @@ thrust in the body frame
 between the thrust vector and the body frame.
 
 Additionally, the mass flow is calculated with \[
-  \dot m = \sum_{i}^{N_{eng}} T_{vac, i}\cdot I_{sp, i}\cdot g_0 .
+  \dot m = -\eta\sum_{i}^{N_{eng}} \frac{T_{vac, i}}{I_{sp, i}\cdot g_0} .
 \]
 
 \paragraph{Acceleration due to Aerodynamic Forces}
 
-The acceleration due to aerodynamic forces in the body frame \gls{A_TB} is calculated with \[
+The acceleration due to aerodynamic forces in the body frame \gls{A_AB} is calculated with \[
   A_{AB} = \frac1mq(h)S
   \begin{bmatrix}{} -C_A \\
     C_Y     \\
@@ -202,7 +202,6 @@ The acceleration due to aerodynamic forces in the body frame \gls{A_TB} is calcu
 \] where \gls{q} is calculated with the atmospheric model. \gls{S} is specified by the user.
 
 \gls{C_A} and \gls{C_N} are calculated with \[
-  A_{AB} = \frac1mq(h)S
   \begin{bmatrix}{} C_A \\
     C_N
   \end{bmatrix} = \begin{bmatrix}{}
@@ -229,7 +228,7 @@ are three different gravity models available:
 Each model calculates using simple gravitational harmonics \(J_i\),
 where \(J_1 = \mu\), the earth's gravitational constant. The spherical
 model uses a spherical earth model and therefore only the gravitational
-constant \(mu\). The 1969 Fisher model uses an oblate spheroid and
+constant \(\mu\). The 1960 Fisher model uses an oblate spheroid and
 harmonics up to \(J_2\), while the Smithsonian Model includes harmonics
 up to \(J_4\).
 
@@ -465,7 +464,7 @@ the engines by setting them to \json{[]}.
 \paragraph{Planet model}
 
 The planet model has 4 valid parameters:
-\json{"spherical"}, \json{"fisher_1960"}, \json{"smithsonian"}, or a custom model. A custom planet model must be
+\json{"spherical"}, \json{"fisher1960"}, \json{"smithsonian"}, or a custom model. A custom planet model must be
 specified with:
 
 \begin{lstlisting}[language=json]
@@ -478,9 +477,9 @@ specified with:
          3.986009000457204e14, // in m^3/s^2
          1.082639e-3,
          -2.565e-6,
-         -1.608e-6,
+         -1.608e-6
      ],
-     "rotation_rate": 7.29211515e-5, // in rad/s
+     "rotation_rate": 7.29211515e-5 // in rad/s
    }
  }
 \end{lstlisting}

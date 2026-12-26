@@ -14,7 +14,7 @@ clap = { version = "4.5.4", features = ["derive"] }
 
 [workspace]
 members = ["sim"]
-default-members = ["sim"]
+default-members = [".", "sim"]
 
 [workspace.package]
 version = "0.1.0"
