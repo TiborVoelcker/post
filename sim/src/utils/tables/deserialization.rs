@@ -10,7 +10,7 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableUnchecked {
-    vars: Vec<(StateVariable, Box<[f64]>)>,
+    vars: Vec<(TableVariable, Box<[f64]>)>,
     data: TableData,
     #[serde(default)]
     interpolator: Interpolator,
@@ -27,6 +27,11 @@ impl TryFrom<TableUnchecked> for Table {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::ConditionVariable;
+
+    const TIME: TableVariable = TableVariable::Condition(ConditionVariable::Time);
+    const MASS: TableVariable = TableVariable::Condition(ConditionVariable::Mass);
+    const ALTITUDE: TableVariable = TableVariable::Condition(ConditionVariable::Altitude);
 
     #[test]
     fn empty_table() {
@@ -42,7 +47,7 @@ mod tests {
         assert_eq!(
             table,
             Table::try_new(
-                vec![(StateVariable::Time, [].into())],
+                vec![(TIME, [].into())],
                 TableData::Values([].into()),
                 Interpolator::Linear
             )
@@ -70,7 +75,7 @@ mod tests {
         assert_eq!(
             table,
             Table::try_new(
-                vec![(StateVariable::Time, [0.].into())],
+                vec![(TIME, [0.].into())],
                 TableData::Values([1.].into()),
                 Interpolator::Linear
             )
@@ -86,10 +91,7 @@ mod tests {
         assert_eq!(
             table,
             Table::try_new(
-                vec![
-                    (StateVariable::Time, [0.].into()),
-                    (StateVariable::Mass, [0.].into())
-                ],
+                vec![(TIME, [0.].into()), (MASS, [0.].into())],
                 TableData::Table([TableData::Values([1.].into())].into()),
                 Interpolator::Linear
             )
@@ -106,9 +108,9 @@ mod tests {
             table,
             Table::try_new(
                 vec![
-                    (StateVariable::Time, [0.].into()),
-                    (StateVariable::Mass, [0., 1.].into()),
-                    (StateVariable::Altitude, [0.].into()),
+                    (TIME, [0.].into()),
+                    (MASS, [0., 1.].into()),
+                    (ALTITUDE, [0.].into()),
                 ],
                 TableData::Table(
                     [TableData::Table(

@@ -90,8 +90,16 @@ mod tests {
         let sim = Simulation { config };
         let state = sim.run().unwrap();
 
-        assert_relative_eq!(state.altitude, TARGET_ALT, max_relative = 0.0001);
-        assert_relative_eq!(state.velocity.norm(), TARGET_VEL, max_relative = 0.00001);
-        assert_relative_eq!(state.time, DATA_POINTS[3].time, max_relative = 0.00002);
+        assert_relative_eq!(state.conditions.altitude, TARGET_ALT, max_relative = 0.0001);
+        assert_relative_eq!(
+            state.primary.velocity.norm(),
+            TARGET_VEL,
+            max_relative = 0.00001
+        );
+        assert_relative_eq!(
+            state.primary.time,
+            DATA_POINTS[3].time,
+            max_relative = 0.00002
+        );
     }
 }
