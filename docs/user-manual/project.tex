@@ -212,8 +212,8 @@ The acceleration due to aerodynamic forces in the body frame \gls{A_AB} is calcu
   \end{bmatrix},
 \] where \gls{C_D}, \gls{C_L} and \gls{C_Y} are specified by the user using tables.
 
-The tables can be 1D, 2D or 3D, which are then interpolated using a simulation
-variable, which is also specified by the user.
+The tables can have any number of dimensions. For each dimension, the user specifies a
+simulation variable, which is used to interpolate the table.
 
 \paragraph{Acceleration due to Gravity}
 
@@ -429,9 +429,12 @@ inherit from:
        "structure_mass": 0, // in kg
        "propellant_mass": 0, // in kg
        "reference_area": 0, // in m^2
-       "drag_coeff": {"x": ["time", []], "data": []},
-       "lift_coeff":  {"x": ["time", []], "data": []},
-       "side_force_coeff":  {"x": ["time", []], "data": []},
+       "drag_coeff": {"vars": [["time", []]], "data": []},
+       "lift_coeff": {"vars": [["time", []]], "data": []},
+       "side_force_coeff": {
+         "vars": [["time", []]],
+         "data": []
+       },
        "engines": [
            {
              "incidence": [ 0, 0 ], // in rad
@@ -458,8 +461,8 @@ inherit from:
 Overwriting the propellant mass will also reset the consumed propellant.
 
 Setting a parameter to \json{null} is the same as not specifying it, so it will not be overwritten.
-Remove a table by setting it to \json{{"x": ["time", []], "data": []}}. To disable thrust, remove
-the engines by setting them to \json{[]}.
+To remove a table, use an empty one, as shown for \json{"drag_coeff"} above. To disable thrust,
+remove the engines by setting them to \json{[]}.
 
 \paragraph{Planet model}
 
@@ -547,44 +550,42 @@ for steering, as they are not computed yet. If chosen, they will return zero (se
 
 \paragraph{Aerodynamic coefficients}
 
-Aerodynamic coefficients are input as tables. There are 1D, 2D and 3D tables,
-which are structured as follows:
-
-\textbf{1D:}
+Aerodynamic coefficients are input as tables, which can have any number of dimensions:
 
 \begin{lstlisting}[language=json]
  {
-   "x": ["<state var>", [ ... ]],
+   "vars": [
+     ["<state var>", [ ... ]],
+     ...
+   ],
    "data": [ ... ]
  }
 \end{lstlisting}
 
-\textbf{2D:}
+Each entry in \json{"vars"} is one dimension. It consists of a simulation variable (defined above)
+and its values, which need to be in ascending order.
+
+The arrays in \json{"data"} are nested once per variable: A 1D table uses an array, a 2D table an
+array of arrays, and so on. The outermost array belongs to the first variable. For example, this
+table specifies a coefficient at three angles of attack and two mach numbers:
 
 \begin{lstlisting}[language=json]
  {
-   "x": ["<state var>", [ ... ]],
-   "y": ["<state var>", [ ... ]],
-   "data": [ [ ... ] ]
+   "vars": [
+     ["alpha", [ -0.1, 0, 0.1 ]], // in rad
+     ["mach_number", [ 0, 2 ]]
+   ],
+   "data": [
+     [ 0.3, 0.5 ], // alpha = -0.1
+     [ 0.2, 0.4 ], // alpha = 0
+     [ 0.3, 0.5 ]  // alpha = 0.1
+   ]
  }
 \end{lstlisting}
 
-\textbf{3D:}
-
-\begin{lstlisting}[language=json]
- {
-   "x": ["<state var>", [ ... ]],
-   "y": ["<state var>", [ ... ]],
-   "z": ["<state var>", [ ... ]],
-   "data": [ [ [...] ] ]
- }
-\end{lstlisting}
-
-Note that the \json{"data"} parameter changes: A 1D table uses an array, a 2D table an array
-of arrays and a 3D table an array of arrays of arrays.
-
-For the \json{"x"}, \json{"y"} and \json{"z"} variables, any simulation variable (defined above) can be specified.
-This will then be used to interpolate between the data points.
+The table is interpolated linearly between the data points. Outside of the specified values, it is
+extrapolated linearly from the two closest ones. If only one value is specified for a variable, the
+table does not depend on it.
 
 \section{Discussion}\label{discussion}
 
@@ -780,8 +781,9 @@ specification of the trait) across the entire project, the trait was
   but can be again be circumvented with
   \lstinline{erased_serde}. But I spend about a week to figure out how to
   deserialize a recursive structure, without knowing which type it is
-  beforehand. So I figured it is not worth it and abandoned the (in my eyes more
-  elegant) implementation of the tables.}.
+  beforehand.}. The solution is a recursive enum, which either holds numbers or
+further tables. As it is a single type, it can be cloned and deserialized
+without a trait.
 
 \subsubsection{The Verdict}\label{the-verdict}
 
