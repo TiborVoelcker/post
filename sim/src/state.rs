@@ -96,6 +96,10 @@ states! {
         position_planet: Vector3<f64>,
         /// Velocity with respect to the planet in m/s.
         velocity_planet: Vector3<f64>,
+        /// Inertial flight path angle in rad.
+        flight_path_angle: f64,
+        /// Flight path angle with respect to the planet in rad.
+        flight_path_angle_planet: f64,
         /// Altitude above planet's oblate surface in m.
         altitude: f64,
         /// Geopotential altitude in m (used in atmospheric model).
@@ -108,6 +112,8 @@ states! {
     AtmosphericState = PlanetState + AtmosphericConditions {
         /// Velocity with respect to the atmosphere in m/s.
         velocity_atmosphere: Vector3<f64>,
+        /// Flight path angle with respect to the atmosphere in rad.
+        flight_path_angle_atmosphere: f64,
         /// Atmospheric temperature in K.
         temperature: f64,
         /// Atmospheric pressure in Pa.
@@ -275,6 +281,8 @@ variables! {
         Velocity3 => velocity[2],
         /// Total inertial velocity
         VelocityNorm => velocity.norm(),
+        /// Inertial flight path angle
+        FlightPathAngle => flight_path_angle,
         /// Earth-relative velocity (X)
         VelocityPlanet1 => velocity_planet[0],
         /// Earth-relative velocity (Y)
@@ -283,6 +291,8 @@ variables! {
         VelocityPlanet3 => velocity_planet[2],
         /// Total earth-relative velocity
         VelocityPlanetNorm => velocity_planet.norm(),
+        /// Earth-relative flight path angle
+        FlightPathAnglePlanet => flight_path_angle_planet,
         /// Atmosphere-relative velocity (X)
         VelocityAtmosphere1 => velocity_atmosphere[0],
         /// Atmosphere-relative velocity (Y)
@@ -291,6 +301,8 @@ variables! {
         VelocityAtmosphere3 => velocity_atmosphere[2],
         /// Total atmosphere-relative velocity
         VelocityAtmosphereNorm => velocity_atmosphere.norm(),
+        /// Atmosphere-relative flight path angle
+        FlightPathAngleAtmosphere => flight_path_angle_atmosphere,
         /// Acceleration due to gravity (X)
         GravityAcceleration1 => gravity_acceleration[0],
         /// Acceleration due to gravity (Y)
