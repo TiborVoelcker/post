@@ -1,8 +1,6 @@
 //! Constants used throughout the crate. They are either from [3, p. IV-7] or
 //! from https://physics.nist.gov/cuu/pdf/sp811.pdf p. 57-69 ff.
 
-pub const NEARLY_ZERO: f64 = 1e-6;
-
 // CONVERSIONS from https://physics.nist.gov/cuu/pdf/sp811.pdf p. 57-69 ff.
 pub const METER_PER_FOOT: f64 = 3.048e-01;
 pub const SQUARE_METER_PER_SQUARE_FOOT: f64 = METER_PER_FOOT * METER_PER_FOOT;

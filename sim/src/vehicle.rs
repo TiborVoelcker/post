@@ -3,11 +3,15 @@
 
 use crate::config::VehicleConfig;
 use crate::state::State;
-use crate::utils::constants::{NEARLY_ZERO, STD_GRAVITY};
+use crate::utils::constants::STD_GRAVITY;
 use crate::utils::Table;
 use nalgebra::{vector, Vector3};
 use serde::Deserialize;
 use std::f64::consts::PI;
+
+/// Airspeed in m/s below which the angle-of-attack is not defined, as the
+/// velocity only consists of rounding errors (e.g. on the launch pad).
+const MIN_AIRSPEED: f64 = 1e-3;
 
 /// Calculates the third side of a triangle using two sides and
 /// an angle.
@@ -94,17 +98,14 @@ impl Vehicle {
 }
 
 impl Vehicle {
-    /// Calculates the angle-of-attack. `velocity` should be the velocity with
-    /// respect to the atmosphere in body frame.
+    /// Calculates the angle-of-attack in rad, between -PI and PI. `velocity`
+    /// should be the velocity with respect to the atmosphere in body frame.
     pub fn alpha(velocity: Vector3<f64>) -> f64 {
-        if velocity.x < NEARLY_ZERO {
-            if velocity.z < NEARLY_ZERO {
-                return 0.;
-            }
-            return velocity.z.signum() * PI / 2.;
+        if velocity.norm() < MIN_AIRSPEED {
+            return 0.;
         }
 
-        f64::atan(velocity.z / velocity.x)
+        f64::atan2(velocity.z, velocity.x)
     }
 
     /// Calculates the thrust force of the vehicle at the current throttle
@@ -172,24 +173,31 @@ impl Vehicle {
     ///
     /// The function requires the complete state, as the aerodynamic
     /// coefficients are calculated with tables, which can take any state
-    /// variable as input.
+    /// variable as input. An empty table evaluates to NaN, which means that
+    /// there is no force in its direction.
     pub fn aero_force(&self, state: &State) -> Vector3<f64> {
-        let cd = self.drag_coeff.at_state(state);
-        let cl = self.lift_coeff.at_state(state);
-        let cy = self.side_force_coeff.at_state(state);
+        // Without dynamic pressure there is no force, and the mach number might
+        // not be defined
+        if state.dynamic_pressure == 0. {
+            return Vector3::zeros();
+        }
+
+        let coefficient = |table: &Table| {
+            let value = table.at_state(state);
+            if value.is_nan() {
+                0.
+            } else {
+                value
+            }
+        };
+        let cd = coefficient(&self.drag_coeff);
+        let cl = coefficient(&self.lift_coeff);
+        let cy = coefficient(&self.side_force_coeff);
 
         let ca = state.alpha.cos() * cd - state.alpha.sin() * cl;
         let cn = state.alpha.sin() * cd + state.alpha.cos() * cl;
 
-        let mut aero_force = state.dynamic_pressure * self.reference_area * vector![-ca, cy, -cn];
-
-        // Convert NANs to zeros
-        aero_force
-            .iter_mut()
-            .filter(|i| i.is_nan())
-            .for_each(|i| *i = 0.);
-
-        aero_force
+        state.dynamic_pressure * self.reference_area * vector![-ca, cy, -cn]
     }
 }
 
@@ -232,6 +240,27 @@ mod tests {
     use crate::config::PhaseConfig;
     use crate::example_data::DATA_POINTS;
     use crate::transformations::inertial_to_body;
+
+    #[test]
+    fn alpha_in_backward_flight() {
+        let alpha = Vehicle::alpha(vector![-10., 0., 10.]);
+        assert_almost_eq_rel!(alpha, 0.75 * PI, 1e-9);
+    }
+
+    #[test]
+    fn drag_without_lift_table() {
+        let vehicle = Vehicle {
+            reference_area: 2.,
+            drag_coeff: serde_json::from_str(r#"{"x": ["time", [0]], "data": [0.5]}"#).unwrap(),
+            ..Default::default()
+        };
+        let state = State {
+            dynamic_pressure: 100.,
+            ..Default::default()
+        };
+
+        assert_eq!(vehicle.aero_force(&state), vector![-100., 0., 0.]);
+    }
 
     #[test]
     fn test_force() {
