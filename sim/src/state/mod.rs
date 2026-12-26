@@ -37,6 +37,10 @@ pub struct FlightConditions {
     pub position_planet: Vector3<f64>,
     /// Velocity with respect to the planet in m/s.
     pub velocity_planet: Vector3<f64>,
+    /// Inertial flight path angle in rad.
+    pub flight_path_angle: f64,
+    /// Flight path angle with respect to the planet in rad.
+    pub flight_path_angle_planet: f64,
     /// Altitude above planet's oblate surface in m.
     pub altitude: f64,
     /// Geopotential altitude in m (used in atmospheric model).
@@ -45,6 +49,8 @@ pub struct FlightConditions {
     pub gravity_acceleration: Vector3<f64>,
     /// Velocity with respect to the atmosphere in m/s.
     pub velocity_atmosphere: Vector3<f64>,
+    /// Flight path angle with respect to the atmosphere in rad.
+    pub flight_path_angle_atmosphere: f64,
     /// Atmospheric temperature in K.
     pub temperature: f64,
     /// Atmospheric pressure in Pa.

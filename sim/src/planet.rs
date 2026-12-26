@@ -114,6 +114,18 @@ impl Planet {
         velocity - vector![0., 0., self.rotation_rate].cross(&position)
     }
 
+    /// Calculate the flight path angle in rad. It is the angle of the velocity
+    /// above the local horizontal plane, which is perpendicular to the position
+    /// vector. The velocity can be inertial or relative to the planet or the
+    /// atmosphere.
+    ///
+    /// [3, eq. VII-7] gives `asin(position * velocity)` of the unit vectors, which
+    /// is not defined for zero velocity. `atan2` gives the same angle, and zero for
+    /// zero velocity.
+    pub fn flight_path_angle(position: Vector3<f64>, velocity: Vector3<f64>) -> f64 {
+        f64::atan2(position.dot(&velocity), position.cross(&velocity).norm())
+    }
+
     /// Get the gravitational constant in m^3/s^2.
     fn mu(&self) -> f64 {
         self.gravitational_parameters[0]
@@ -171,6 +183,12 @@ mod tests {
             assert_relative_eq!(
                 EARTH_SPHERICAL.gravity(data_point.position),
                 data_point.gravity_acceleration(),
+                max_relative = TOLERANCE
+            );
+            assert_relative_eq!(
+                Planet::flight_path_angle(data_point.position, data_point.velocity),
+                data_point.flight_path_angle,
+                epsilon = 1e-8,
                 max_relative = TOLERANCE
             );
 

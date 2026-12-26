@@ -95,10 +95,16 @@ impl Phase {
             propellant_mass: primary.mass - self.vehicle.structure_mass,
             position_planet: inertial_to_planet.transform_vector(&primary.position),
             velocity_planet,
+            flight_path_angle: Planet::flight_path_angle(primary.position, primary.velocity),
+            flight_path_angle_planet: Planet::flight_path_angle(primary.position, velocity_planet),
             altitude: self.planet.altitude(primary.position),
             altitude_geopotential,
             gravity_acceleration: self.planet.gravity(primary.position),
             velocity_atmosphere,
+            flight_path_angle_atmosphere: Planet::flight_path_angle(
+                primary.position,
+                velocity_atmosphere,
+            ),
             temperature: self.atmosphere.temperature(altitude_geopotential),
             pressure: self.atmosphere.pressure(altitude_geopotential),
             density,
@@ -532,6 +538,15 @@ mod tests {
             DATA_POINTS[1].velocity,
             max_relative = 0.001
         );
+
+        // [4, p. 8.B.0.14]. Both are the same, as there is no wind.
+        let conditions = &phase.state.conditions;
+        for angle in [
+            conditions.flight_path_angle_planet,
+            conditions.flight_path_angle_atmosphere,
+        ] {
+            assert_relative_eq!(angle, 89.6287597_f64.to_radians(), max_relative = 1e-5);
+        }
     }
 
     #[test]
