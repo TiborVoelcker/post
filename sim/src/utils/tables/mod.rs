@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 14.12.23
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Defines the [`Table`] enum, which defines the three types of Tables: 1D, 2D
 //! and 3D.
 

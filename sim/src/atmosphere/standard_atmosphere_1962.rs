@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 22.11.23
-// Last modified by Tibor Völcker on 24.05.24
-// Copyright (c) 2023 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! Implements the 1962 Standard Atmosphere Model, according to [3, p. IV-5 ff.].
 //! It uses a big table with base altitudes which are then interpolated with
 //! special functions for each variable.

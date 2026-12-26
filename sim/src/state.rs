@@ -1,7 +1,3 @@
-// Created by Tibor Völcker (tiborvoelcker@hotmail.de) on 26.01.24
-// Last modified by Tibor Völcker on 22.05.24
-// Copyright (c) 2024 Tibor Völcker (tiborvoelcker@hotmail.de)
-
 //! This module defines the [`State`] used throughout the project and the
 //! [`StateVariable`], which is used the retrieve a variable from the
 //! [`State`].
