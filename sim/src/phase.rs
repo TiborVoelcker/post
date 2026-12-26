@@ -15,7 +15,7 @@ use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
 
 /// Maximum number of steps to find the target value of the end criterion.
-const MAX_TARGET_TRIES: usize = 100;
+const MAX_TARGET_TRIES: usize = 20;
 
 /// Represents a phase.
 #[derive(Debug, Clone)]
@@ -168,7 +168,7 @@ impl Phase {
     fn find_target(&mut self, mut state: State) -> State {
         let mut stepsize = self.stepsize;
 
-        for _ in 0..MAX_TARGET_TRIES {
+        for _ in 0..=MAX_TARGET_TRIES {
             if self.target_is_reached(&state) {
                 return state;
             }
@@ -255,7 +255,7 @@ impl Default for Phase {
             atmosphere: Atmosphere::default(),
             integrator: Integrator::RK4,
             stepsize: 1.,
-            max_time: 1e5,
+            max_time: 1e10,
             end_criterion: (StateVariable::TimeSinceEvent, 0.),
             ended: false,
         }
