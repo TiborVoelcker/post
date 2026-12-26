@@ -11,20 +11,20 @@ use std::{default, fmt::Debug};
 #[derive(Debug, Clone, Deserialize, PartialEq, Default)]
 #[serde(try_from = "deserialization::TableUnchecked")]
 pub struct Table {
-    /// The first state variables and its bases to interpolate with.
+    /// The state variables and their bases to interpolate with. Each one is a
+    /// dimension of the table.
     vars: Vec<(StateVariable, Box<[f64]>)>,
-    /// The table data. The first array must have the same length as the first
-    /// state variable bases, each inner array must have the same length as the
-    /// second state variable bases and the innermost array must have the same
-    /// length as the third state variable bases.
+    /// The table data. It is nested once per state variable, starting with the
+    /// first one. Each array must have the same length as the bases of its
+    /// state variable.
     data: TableData,
     /// The type of interpolation.
     interpolator: Interpolator,
 }
 
-/// Holds the data of a table. Arbirarily nested arrays of f64s.
+/// Holds the data of a table. Arbitrarily nested arrays of f64s.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(untagged)]
+#[serde(untagged, expecting = "Table data must be (nested) arrays of numbers")]
 pub enum TableData {
     Values(Box<[f64]>),
     Table(Box<[Self]>),
@@ -67,10 +67,9 @@ pub enum Interpolator {
 }
 
 mod init {
-    //! Handles the initialization of the tables. Defines the `try_new`
-    //! function for each table type, which tries to create a valid table from
-    //! unchecked data. This is used for deserialization from the unchecked
-    //! table types.
+    //! Handles the initialization of the tables. Defines [`Table::try_new`],
+    //! which tries to create a valid table from unchecked data. This is used
+    //! for the deserialization.
 
     use super::*;
     use std::fmt::Display;
@@ -81,57 +80,63 @@ mod init {
         /// The state variables were not sorted.
         ///
         /// They must be sorted for easier interpolation.
-        NotSortedError,
+        NotSorted,
         /// The data and state variable lengths did not match.
-        InvalidLengthError,
+        InvalidLength,
+        /// The data is not nested once per state variable.
+        InvalidDimension,
     }
 
     impl Display for TableInitError {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             match self {
-                TableInitError::NotSortedError => {
+                TableInitError::NotSorted => {
                     write!(f, "Table argument values are not sorted")
                 }
-                TableInitError::InvalidLengthError => {
+                TableInitError::InvalidLength => {
                     write!(f, "Argument length and data length does not match")
+                }
+                TableInitError::InvalidDimension => {
+                    write!(f, "Table data must be nested once per variable")
                 }
             }
         }
     }
 
-    /// Helper function to validate a state variable and its corresponding
+    /// Helper function to validate the state variables and the corresponding
     /// table data.
     ///
-    /// Checks whether the two arrays have the same length and if the state
-    /// variable array is sorted.
+    /// Checks the first state variable and calls itself for each inner array
+    /// with the remaining ones. The bases must be sorted, and the data must
+    /// have the same length and be nested once per state variable.
     fn validate(
         vars: &[(StateVariable, Box<[f64]>)],
         data: &TableData,
     ) -> Result<(), TableInitError> {
-        // Tables with zero vars are invalid.
-        if vars.len() == 0 {
-            Err(TableInitError::InvalidLengthError)?
-        }
+        let Some(((_, bases), inner_vars)) = vars.split_first() else {
+            return Err(TableInitError::InvalidDimension);
+        };
 
-        if !vars[0].1.windows(2).all(|w| w[0] < w[1]) {
-            Err(TableInitError::NotSortedError)?
+        if !bases.windows(2).all(|w| w[0] < w[1]) {
+            return Err(TableInitError::NotSorted);
         }
 
         match data {
             TableData::Values(values) => {
-                if vars.len() != 1 {
-                    Err(TableInitError::InvalidLengthError)?
-                } else if vars[0].1.len() != values.len() {
-                    Err(TableInitError::InvalidLengthError)?
+                if !inner_vars.is_empty() {
+                    return Err(TableInitError::InvalidDimension);
+                }
+                if bases.len() != values.len() {
+                    return Err(TableInitError::InvalidLength);
                 }
             }
             TableData::Table(table) => {
-                if vars[0].1.len() != table.len() {
-                    Err(TableInitError::InvalidLengthError)?
+                if bases.len() != table.len() {
+                    return Err(TableInitError::InvalidLength);
                 }
 
                 for elem in table.iter() {
-                    validate(&vars[1..], elem)?;
+                    validate(inner_vars, elem)?;
                 }
             }
         }
@@ -173,7 +178,7 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::NotSortedError);
+            assert_eq!(result, TableInitError::NotSorted);
         }
 
         #[test]
@@ -185,7 +190,22 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::InvalidLengthError);
+            assert_eq!(result, TableInitError::InvalidLength);
+        }
+
+        #[test]
+        fn invalid_dimension() {
+            let result = Table::try_new(
+                vec![
+                    (StateVariable::Time, [0., 1.].into()),
+                    (StateVariable::Mass, [0., 1.].into()),
+                ],
+                TableData::Values([10., 20.].into()),
+                Interpolator::default(),
+            )
+            .unwrap_err();
+
+            assert_eq!(result, TableInitError::InvalidDimension);
         }
 
         #[test]
@@ -206,7 +226,7 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::NotSortedError);
+            assert_eq!(result, TableInitError::NotSorted);
         }
 
         #[test]
@@ -227,7 +247,7 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::NotSortedError);
+            assert_eq!(result, TableInitError::NotSorted);
         }
 
         #[test]
@@ -249,7 +269,7 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::InvalidLengthError);
+            assert_eq!(result, TableInitError::InvalidLength);
         }
 
         #[test]
@@ -270,7 +290,7 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::InvalidLengthError);
+            assert_eq!(result, TableInitError::InvalidLength);
         }
 
         #[test]
@@ -295,7 +315,7 @@ mod init {
             )
             .unwrap_err();
 
-            assert_eq!(result, TableInitError::InvalidLengthError);
+            assert_eq!(result, TableInitError::InvalidLength);
         }
     }
 }
