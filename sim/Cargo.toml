@@ -9,7 +9,6 @@ license.workspace = true
 edition.workspace = true
 
 [dependencies]
-dyn-clone = "1.0.17"
 nalgebra = { version = "0.32.3", features = ["serde-serialize"] }
 serde = { version = "1.0.197", features = ["derive"] }
 serde_json = "1.0.115"

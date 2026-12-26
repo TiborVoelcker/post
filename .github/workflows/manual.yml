@@ -1,0 +1,29 @@
+name: build-manual
+run-name: Build the user manual
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to print on the title page
+        type: string
+        required: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set version
+        env:
+          version: ${{ inputs.version }}
+        run: sed -i "s/<\$VERSION\$>/$version/" docs/user-manual/manual.tex
+      - name: Build Latex
+        uses: dante-ev/latex-action@2021-A
+        with:
+          working_directory: docs/user-manual/
+          root_file: manual.tex
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: docs/user-manual/manual.pdf
+          archive: false # Can be opened directly in the browser

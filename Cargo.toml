@@ -17,6 +17,7 @@ members = ["sim"]
 default-members = [".", "sim"]
 
 [workspace.package]
+# Merging a new version into master publishes a release.
 version = "0.1.0"
 authors = ["Tibor Völcker <tiborvoelcker@hotmail.de>"]
 description = "A program to optimize simulated trajectories."
