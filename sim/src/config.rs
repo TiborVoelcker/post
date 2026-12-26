@@ -71,10 +71,14 @@ pub struct InitConfig {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VehicleConfig {
-    /// Mass of the vehicle without propellant in kg.
-    pub structure_mass: Option<f64>,
-    /// Initial mass of the propellant in kg.
+    /// Total mass at the beginning of the phase in kg, including propellant.
+    pub mass: Option<f64>,
+    /// Propellant of the current stage at the beginning of the phase in kg. It is
+    /// part of the total mass.
     pub propellant_mass: Option<f64>,
+    /// Mass which is dropped at the beginning of the phase in kg. It is not
+    /// inherited by the next phase, and ignored if `mass` is declared.
+    pub jettison_mass: Option<f64>,
     /// Reference area of the vehicle in m^2. Used for aerodynamic calculations.
     pub reference_area: Option<f64>,
     /// Table used to calculate the drag coefficients.
@@ -92,11 +96,11 @@ pub struct VehicleConfig {
 impl VehicleConfig {
     /// See [`PhaseConfig::validate`].
     fn validate(&self) -> Result<(), &'static str> {
-        if self.structure_mass.is_some_and(|mass| mass < 0.) {
-            return Err("`structure_mass` must not be negative");
-        }
         if self.propellant_mass.is_some_and(|mass| mass < 0.) {
             return Err("`propellant_mass` must not be negative");
+        }
+        if self.jettison_mass.is_some_and(|mass| mass < 0.) {
+            return Err("`jettison_mass` must not be negative");
         }
         if self.reference_area.is_some_and(|area| area < 0.) {
             return Err("`reference_area` must not be negative");

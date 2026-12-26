@@ -54,10 +54,9 @@ fn side_side_angle(a: f64, b: f64, alpha: f64) -> Option<f64> {
 /// calculate derived state variables.
 #[derive(Debug, Default, Clone)]
 pub struct Vehicle {
-    /// Mass of the vehicle without propellant in kg.
+    /// Mass of the vehicle without propellant in kg. It depends on the current
+    /// state, so it is set by [`crate::phase::Phase::new`].
     pub structure_mass: f64,
-    /// Initial mass of the propellant in kg.
-    pub initial_propellant_mass: f64,
     /// Reference area of the vehicle in m^2. Used for aerodynamic calculations.
     reference_area: f64,
     /// Table used to calculate the drag coefficients.
@@ -73,12 +72,6 @@ pub struct Vehicle {
 impl Vehicle {
     /// Updates itself with the new configuration parameters.
     pub fn update_with_config(&mut self, config: &VehicleConfig) {
-        if let Some(config) = config.structure_mass {
-            self.structure_mass = config;
-        }
-        if let Some(config) = config.propellant_mass {
-            self.initial_propellant_mass = config;
-        }
         if let Some(config) = config.reference_area {
             self.reference_area = config;
         }
@@ -326,12 +319,6 @@ mod tests {
             assert_relative_eq!(
                 vehicle.massflow(data_point.throttle),
                 data_point.massflow,
-                max_relative = TOLERANCE
-            );
-            assert_relative_eq!(
-                data_point.mass - vehicle.structure_mass,
-                data_point.propellant_mass,
-                epsilon = 0.01,
                 max_relative = TOLERANCE
             );
             assert_relative_eq!(

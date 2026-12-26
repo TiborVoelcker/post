@@ -370,14 +370,17 @@ impl Phase {
         if let Some(config) = &config.vehicle {
             phase.vehicle.update_with_config(config);
 
-            // If structure mass changed, we need to update the state
-            if let Some(config) = config.structure_mass {
-                phase.state.primary.mass = phase.state.conditions.propellant_mass + config;
-            }
-            // If initial propellant mass changed, we need to update the state
-            if let Some(config) = config.propellant_mass {
-                phase.state.primary.mass = phase.vehicle.structure_mass + config;
-            }
+            // Masses at the beginning of the phase, according to [3, p. V-1] and
+            // [4, p. 6.A.24.1 ff.]. Jettisoning does not change the remaining
+            // propellant.
+            let mass = config
+                .mass
+                .unwrap_or(phase.state.primary.mass - config.jettison_mass.unwrap_or(0.));
+            let propellant_mass = config
+                .propellant_mass
+                .unwrap_or(phase.state.conditions.propellant_mass);
+            phase.state.primary.mass = mass;
+            phase.vehicle.structure_mass = mass - propellant_mass;
         }
         if let Some(config) = config.max_acceleration {
             phase.max_acceleration = config;
@@ -405,7 +408,13 @@ impl Phase {
 
         if phase.state.primary.mass <= 0. {
             return Err(PhaseError::InvalidConfig(
-                "the sum of `structure_mass` and `propellant_mass` must be positive",
+                "the vehicle must have a positive mass. Check `mass` and `jettison_mass`",
+            ));
+        }
+        if phase.vehicle.structure_mass < 0. {
+            return Err(PhaseError::InvalidConfig(
+                "the vehicle must not have more propellant than mass. \
+                Check `mass`, `jettison_mass` and `propellant_mass`",
             ));
         }
 
@@ -565,6 +574,7 @@ mod tests {
         phase.state.primary.mass = DATA_POINTS[2].mass;
         phase.state.primary.position = DATA_POINTS[2].position;
         phase.state.primary.velocity = DATA_POINTS[2].velocity;
+        phase.vehicle.structure_mass = DATA_POINTS[2].mass - DATA_POINTS[2].propellant_mass;
         phase.state.attitude.euler_angles =
             [0., 0., DATA_POINTS[2].steering_coeffs[0].to_radians()];
         phase.steering.update_with_config(&SteeringConfig {
@@ -621,6 +631,22 @@ mod tests {
 
         assert_relative_eq!(phase.state.conditions.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.primary.time > 15.);
+    }
+
+    #[test]
+    fn jettison_keeps_propellant() {
+        let phase = first_phase();
+        let config = serde_json::from_str(r#"{"vehicle": {"jettison_mass": 1000}}"#).unwrap();
+        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+
+        assert_relative_eq!(
+            next_phase.state.primary.mass,
+            phase.state.primary.mass - 1000.
+        );
+        assert_relative_eq!(
+            next_phase.state.conditions.propellant_mass,
+            phase.state.conditions.propellant_mass
+        );
     }
 
     #[test]

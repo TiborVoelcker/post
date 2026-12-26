@@ -101,5 +101,10 @@ mod tests {
             DATA_POINTS[3].time,
             max_relative = 0.00002
         );
+        assert_relative_eq!(
+            state.primary.mass,
+            DATA_POINTS[3].mass,
+            max_relative = 0.00001
+        );
     }
 }
