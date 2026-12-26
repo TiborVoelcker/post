@@ -165,7 +165,7 @@ The transformation from the inertial to the body frame \gls{IB} depends on the i
 (L-Frame). The Euler angles are defined with respect to the launch frame.
 
 The Euler angles are each computed by three cubic polynomials \[
-  \alpha = c_0 + c_1y + c_0y^2 + c_1y^3.
+  \alpha = c_0 + c_1y + c_2y^2 + c_3y^3.
 \] The coefficients \(c_i\) can be defined by the user. The variable
 \(y\) is some simulation variable, which can be also picked by the user.
 Each angle \(\alpha\) (roll, yaw \& pitch) has a separate polynomial and can be
@@ -471,16 +471,16 @@ specified with:
 \begin{lstlisting}[language=json]
  {
    "custom": {
-     "equatorial_radius": 6.3781658568e6, // in m
-     "polar_radius": 6.356783832e6, // in m
+     "equatorial_radius": 6.378142000104e6, // in m
+     "polar_radius": 6.35661137616e6, // in m
      // [mu, J_2, J_3, J_4]
      "gravitational_parameters": [
-         1.3077457350581376e15, // in m^3/s^2
+         3.986009000457204e14, // in m^3/s^2
          1.082639e-3,
          -2.565e-6,
          -1.608e-6,
      ],
-     "rotation_rate": 7.29211e-5, // in rad/s
+     "rotation_rate": 7.29211515e-5, // in rad/s
    }
  }
 \end{lstlisting}
@@ -492,7 +492,7 @@ specified with:
 
 The steering configuration are the coefficients \(c_i\) for a cubic
 polynomial of the form \[
-  \alpha = c_0 + c_1y + c_0y^2 + c_1y^3.
+  \alpha = c_0 + c_1y + c_2y^2 + c_3y^3.
 \] The first coefficient \(c_0\) is initialized as zero for the first
 phase. For later phases, it is initialized as the last Euler angle of
 the previous phase. This is done to avoid jumps in the orientation.

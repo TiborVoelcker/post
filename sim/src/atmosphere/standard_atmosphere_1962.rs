@@ -74,6 +74,13 @@ fn get_table_row(geopotential_alt: f64) -> (f64, f64, f64, f64) {
 /// The table data from [3, Table IV-1].
 /// The values are the geopotential altitude in m, pressure in Pa, temperature
 /// in K, and temp. gradient in K/m.
+///
+/// __Attention:__ There are two errors in the original manuals. The base
+/// altitude of the 396 406.39 ft (123.166 km) layer is very likely supposed to
+/// be 386 406.39 ft (120 km). Only then is the temperature continuous.
+/// The base pressure of the 480 781.04 ft (150 km) layer is given as
+/// 0.10566108e-4 psf, which is supposed to be 0.10586108e-4 psf: Only then is
+/// the pressure continuous.
 const STD_ATMOS_TABLE: [(f64, f64, f64, f64); 22] = [
     // [H_B, P_B, T_B, L_B]
     (
@@ -143,14 +150,14 @@ const STD_ATMOS_TABLE: [(f64, f64, f64, f64); 22] = [
         0.56867005e-2 * KELVIN_PER_RANKIN / METER_PER_FOOT,
     ),
     (
-        396_406.39 * METER_PER_FOOT,
+        386_406.39 * METER_PER_FOOT,
         0.52676024e-4 * PASCAL_PER_PSF,
         649.17 * KELVIN_PER_RANKIN,
         0.11443751e-1 * KELVIN_PER_RANKIN / METER_PER_FOOT,
     ),
     (
         480_781.04 * METER_PER_FOOT,
-        0.10566108e-4 * PASCAL_PER_PSF,
+        0.10586108e-4 * PASCAL_PER_PSF,
         1_729.17 * KELVIN_PER_RANKIN,
         0.86358208e-2 * KELVIN_PER_RANKIN / METER_PER_FOOT,
     ),
