@@ -444,7 +444,7 @@ inherit from:
          "vars": [["time", []]],
          "data": []
        },
-       "engines": [
+       "engines": [ // empty by default, shown as an example
            {
              "incidence": [ 0, 0 ], // in rad
              "thrust_vac": 0, // in N
@@ -468,8 +468,6 @@ inherit from:
    ...
  ]
 \end{lstlisting}
-
-The engine is only shown to explain its parameters. The default phase has no engines.
 
 The simulation is aborted with an error if a parameter is invalid:
 

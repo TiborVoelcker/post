@@ -4,8 +4,8 @@
 //! Most fields are declared as `Option`s, as the values of the previous phase
 //! are used if they are not declared.
 
-use crate::phase::MIN_ALTITUDE;
 use crate::state::StateVariable;
+use crate::utils::constants::MIN_ALTITUDE;
 use crate::utils::Table;
 use crate::vehicle::Engine;
 use nalgebra::Vector3;

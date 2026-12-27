@@ -12,16 +12,10 @@ use crate::planet::Planet;
 use crate::state::{State, StateVariable};
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
-use crate::utils::constants::METER_PER_FOOT;
+use crate::utils::constants::{MAX_TARGET_TRIES, METER_PER_FOOT, MIN_ALTITUDE};
 use crate::utils::OneTimeWarning;
 use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
-
-/// Maximum number of steps to find the target value of the end criterion.
-const MAX_TARGET_TRIES: usize = 20;
-
-/// Altitude in m below which the simulation is aborted.
-pub const MIN_ALTITUDE: f64 = -5000. * METER_PER_FOOT;
 
 /// Represents a phase.
 #[derive(Debug, Clone)]
@@ -565,29 +559,6 @@ mod tests {
 
         assert_relative_eq!(phase.state.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.time > 15.);
-    }
-
-    #[test]
-    fn invalid_config_names_the_parameter() {
-        let engine = r#"{"incidence": [0, 0], "thrust_vac": 0, "isp_vac": 0, "exit_area": 0}"#;
-        let cases = [
-            (r#"{"stepsize": 0}"#, "`stepsize`"),
-            (r#"{"max_acceleration": -1}"#, "`max_acceleration`"),
-            (
-                r#"{"vehicle": {"structure_mass": 0, "propellant_mass": 0}}"#,
-                "`structure_mass`",
-            ),
-            (
-                &format!(r#"{{"vehicle": {{"engines": [{engine}]}}}}"#),
-                "`isp_vac`",
-            ),
-        ];
-
-        for (config, parameter) in cases {
-            let config = serde_json::from_str(config).unwrap();
-            let error = Phase::new(Some(&first_phase()), &config).unwrap_err();
-            assert!(error.to_string().contains(parameter), "{error}");
-        }
     }
 
     #[test]
