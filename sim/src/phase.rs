@@ -255,7 +255,7 @@ impl Phase {
             self.acceleration_warning.print(&format!(
                 "The acceleration at {:.1} s is {acceleration:.2} m/s^2. Throttling cannot \
                 keep it below \"max_acceleration\" ({max_acceleration} m/s^2). Check the aerodynamic \
-                forces and the angle of attack. This warning is only shown once per phase.",
+                forces and the angle of attack.",
                 self.state.time
             ));
         }
