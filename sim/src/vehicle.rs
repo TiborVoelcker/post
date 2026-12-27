@@ -156,6 +156,9 @@ impl Vehicle {
     /// the allowed acceleration if it compensates the big aerodynamic
     /// acceleration with a huge thrust. As the throttle needs to be clamped,
     /// it could have resulted in an invalid acceleration.
+    ///
+    /// If the limit cannot be held with any amount of thrust, the throttle is 0,
+    /// according to [4, p. 7.0.0.7].
     pub fn auto_throttle(
         &self,
         max_acceleration: Option<f64>,
@@ -184,7 +187,7 @@ impl Vehicle {
             // The clamping can lead to a throttle which violates the maximum acceleration
             // e.g. if the aero forces are very big
             Some(req_thrust) => (req_thrust / max_thrust.norm()).clamp(0., 1.),
-            None => 1.,
+            None => 0.,
         }
     }
 
@@ -384,5 +387,12 @@ mod tests {
         let force = vehicle.thrust_force(throttle, 100.) + aero;
 
         assert_relative_eq!(force.norm() / 10., 50., max_relative = 1e-9);
+    }
+
+    #[test]
+    fn auto_throttle_is_zero_if_limit_cannot_be_reached() {
+        let aero = vector![0., -1000., 0.]; // 100 m/s^2 perpendicular to the thrust
+        let throttle = simple_vehicle().auto_throttle(Some(50.), 10., 0., aero);
+        assert_eq!(throttle, 0.);
     }
 }

@@ -7,6 +7,7 @@
 
 mod atmosphere;
 mod config;
+mod error;
 mod example_data;
 mod integration;
 mod phase;
@@ -16,6 +17,8 @@ mod steering;
 mod transformations;
 mod utils;
 mod vehicle;
+
+pub use error::{PhaseError, SimulationError};
 
 use config::PhaseConfig;
 use phase::Phase;
@@ -43,18 +46,25 @@ impl Simulation {
     /// Runs the simulation. It will create each phase from the previous phase
     /// and its configuration with [`Phase::new`] and run it with
     /// [`Phase::run`].
-    pub fn run(&self) -> State {
+    ///
+    /// # Errors
+    /// The function errors if a phase could not be simulated.
+    pub fn run(&self) -> Result<State, SimulationError> {
         let mut prev_phase = None;
         let mut phase = Phase::default();
         for (i, config) in self.config.iter().enumerate() {
             println!("Starting Phase {}", i + 1);
-            phase = Phase::new(prev_phase, config);
-            phase.run();
+            let to_simulation_error = |reason| SimulationError {
+                phase: i + 1,
+                reason,
+            };
+            phase = Phase::new(prev_phase, config).map_err(to_simulation_error)?;
+            phase.run().map_err(to_simulation_error)?;
 
             prev_phase = Some(&phase);
         }
 
-        phase.state
+        Ok(phase.state)
     }
 }
 
@@ -75,7 +85,7 @@ mod tests {
         let config: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
 
         let sim = Simulation { config };
-        let state = sim.run();
+        let state = sim.run().unwrap();
 
         assert_relative_eq!(state.altitude, TARGET_ALT, max_relative = 0.0001);
         assert_relative_eq!(state.velocity.norm(), TARGET_VEL, max_relative = 0.00001);

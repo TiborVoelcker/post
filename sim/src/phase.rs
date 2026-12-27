@@ -6,16 +6,22 @@
 
 use crate::atmosphere::Atmosphere;
 use crate::config::{InitConfig, PhaseConfig};
+use crate::error::PhaseError;
 use crate::integration::Integrator;
 use crate::planet::Planet;
 use crate::state::{State, StateVariable};
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
+use crate::utils::constants::METER_PER_FOOT;
+use crate::utils::OneTimeWarning;
 use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
 
 /// Maximum number of steps to find the target value of the end criterion.
 const MAX_TARGET_TRIES: usize = 20;
+
+/// Altitude in m below which the simulation is aborted.
+const MIN_ALTITUDE: f64 = -5000. * METER_PER_FOOT;
 
 /// Represents a phase.
 #[derive(Debug, Clone)]
@@ -41,10 +47,14 @@ pub struct Phase {
     stepsize: f64,
     /// The specified maximum simulation time in sec.
     max_time: f64,
+    /// The specified maximum altitude in m.
+    max_altitude: f64,
     /// The variable and its target value to end the current phase.
     end_criterion: (StateVariable, f64),
     /// Whether the current phase has ended.
     pub ended: bool,
+    /// Warning that the maximum acceleration is exceeded.
+    acceleration_warning: OneTimeWarning,
 }
 
 impl Phase {
@@ -104,11 +114,6 @@ impl Phase {
         // Vehicle acceleration
         state.vehicle_acceleration_body =
             (state.aero_force_body + state.thrust_force_body) / state.mass;
-        let is_exceeded = |max: f64| state.vehicle_acceleration_body.norm() > max * 1.001;
-        if self.max_acceleration.is_some_and(is_exceeded) || state.throttle.is_nan() {
-            // Intersection would require negative thrust
-            panic!("Could not stay in max. acceleration (check aero forces)")
-        }
 
         // Acceleration
         state.acceleration = inertial_to_body
@@ -163,23 +168,47 @@ impl Phase {
     /// If a step crosses the target, it is tried again with the step size from
     /// [`Phase::time_to_go`]. Otherwise, the search continues from the new
     /// state.
-    fn find_target(&mut self, mut state: State) -> State {
+    fn find_target(&mut self, mut state: State) -> Result<State, PhaseError> {
         let mut stepsize = self.stepsize;
 
         for _ in 0..=MAX_TARGET_TRIES {
             if self.target_is_reached(&state) {
-                return state;
+                return Ok(state);
             }
 
             if self.target_is_crossed(&state) {
                 stepsize = self.time_to_go(&state, stepsize);
             } else {
                 self.state = state;
+                self.check_limits()?;
             }
             state = self.integrate(stepsize);
         }
 
-        panic!("Could not find zero crossing of event")
+        Err(PhaseError::TargetNotFound)
+    }
+
+    /// Checks that the state only contains finite numbers, and that the vehicle is
+    /// within the altitude limits and has mass left.
+    fn check_limits(&self) -> Result<(), PhaseError> {
+        if !self.state.to_primary_vec().iter().all(|x| x.is_finite()) {
+            return Err(PhaseError::Diverged);
+        }
+        if self.state.altitude > self.max_altitude {
+            return Err(PhaseError::AboveMaxAltitude {
+                max_altitude: self.max_altitude,
+            });
+        }
+        if self.state.altitude < MIN_ALTITUDE {
+            return Err(PhaseError::BelowMinAltitude {
+                altitude: self.state.altitude,
+            });
+        }
+        if self.state.mass <= 0. {
+            return Err(PhaseError::NoMass);
+        }
+
+        Ok(())
     }
 
     /// Does one integration step.
@@ -188,45 +217,63 @@ impl Phase {
     /// crossed the target value of the end criterion, it is replaced by the
     /// state which reaches the target (see [`Phase::find_target`]). If the
     /// target is reached, the phase has ended. Otherwise, it is aborted if the
-    /// maximum simulation time has passed.
-    pub fn step(&mut self) {
-        if self.ended {
-            panic!("Phase already has ended")
-        }
-
+    /// maximum simulation time has passed. It is always aborted if
+    /// [`Phase::check_limits`] fails.
+    pub fn step(&mut self) -> Result<(), PhaseError> {
         // Did the phase start being on target?
         if self.target_is_reached(&self.state) {
             self.ended = true;
-            return;
+            return self.check_limits();
         }
 
         let mut state = self.integrate(self.stepsize);
 
         if self.target_is_crossed(&state) {
-            state = self.find_target(state);
+            state = self.find_target(state)?;
         }
 
         self.ended = self.target_is_reached(&state);
         self.state = state;
 
+        self.check_limits()?;
         if !self.ended && self.state.time > self.max_time {
-            panic!(
-                "Phase did not reach its end criterion before the max. time of {} s",
-                self.max_time
-            )
+            return Err(PhaseError::MaxTimeReached {
+                max_time: self.max_time,
+            });
+        }
+
+        Ok(())
+    }
+
+    /// Prints a warning the first time the acceleration exceeds the limit.
+    fn warn_if_acceleration_exceeded(&mut self) {
+        let Some(max_acceleration) = self.max_acceleration else {
+            return;
+        };
+        let acceleration = self.state.vehicle_acceleration_body.norm();
+        if acceleration > max_acceleration * 1.001 {
+            self.acceleration_warning.print(&format!(
+                "The acceleration at {:.1} s is {acceleration:.2} m/s^2. Throttling cannot \
+                keep it below \"max_acceleration\" ({max_acceleration} m/s^2). Check the aerodynamic \
+                forces and the angle of attack.",
+                self.state.time
+            ));
         }
     }
 
     /// Runs the Phase.
     ///
     /// This function repeatedly runs [`Phase::step`] until the phase has ended.
-    /// Also, it will write the current time step to output.
-    pub fn run(&mut self) {
+    /// Also, it will write the current time step to output, and warn if the
+    /// acceleration limit is exceeded.
+    pub fn run(&mut self) -> Result<(), PhaseError> {
         // Calculate initial full state
         self.state = self.system(self.state.clone());
 
+        self.warn_if_acceleration_exceeded();
         while !self.ended {
-            self.step();
+            self.step()?;
+            self.warn_if_acceleration_exceeded();
             println!(
                 "Time: {:.0}\nPosition: {:.0}\nVelocity: {:.0}\nAltitude: {:.0}\nProp mass: {:.0}\n",
                 self.state.time,
@@ -236,6 +283,8 @@ impl Phase {
                 self.state.propellant_mass
             );
         }
+
+        Ok(())
     }
 }
 
@@ -254,15 +303,17 @@ impl Default for Phase {
             integrator: Integrator::RK4,
             stepsize: 1.,
             max_time: 1e10,
+            max_altitude: 1e20 * METER_PER_FOOT,
             end_criterion: (StateVariable::TimeSinceEvent, 0.),
             ended: false,
+            acceleration_warning: OneTimeWarning::default(),
         }
     }
 }
 impl Phase {
     /// Create a new phase from the previous phase and a configuration. The
     /// phase is ready to run.
-    pub fn new(prev_phase: Option<&Phase>, config: &PhaseConfig) -> Self {
+    pub fn new(prev_phase: Option<&Phase>, config: &PhaseConfig) -> Result<Self, PhaseError> {
         let mut phase;
         if let Some(prev_phase) = prev_phase {
             phase = prev_phase.clone();
@@ -301,30 +352,32 @@ impl Phase {
         if let Some(config) = config.max_time {
             phase.max_time = config;
         }
+        if let Some(config) = config.max_altitude {
+            phase.max_altitude = config;
+        }
         if let Some(config) = config.end_criterion {
             phase.end_criterion = config;
         }
 
         if prev_phase.is_none() {
-            let config = &config
-                .init
-                .as_ref()
-                .expect("First phase must include init config");
+            let config = config.init.as_ref().ok_or(PhaseError::MissingInit)?;
             phase.init(config);
         }
 
         phase.reset();
-        phase
+        Ok(phase)
     }
 
     /// Reset the phase.
     ///
     /// It will set the time since last event to zero, initialize the steering
-    /// with [`Steering::init`] and sets `ended` to false.
+    /// with [`Steering::init`], sets `ended` to false and allows the warnings to be
+    /// printed again.
     fn reset(&mut self) {
         self.state.time_since_event = 0.;
         self.steering.init(self.state.euler_angles);
         self.ended = false;
+        self.acceleration_warning = OneTimeWarning::default();
     }
 
     /// Initialize the phase.
@@ -402,7 +455,7 @@ mod tests {
 
         let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
 
-        let mut phase = Phase::new(None, &configs[0]);
+        let mut phase = Phase::new(None, &configs[0]).unwrap();
 
         assert_relative_eq!(phase.state.mass, DATA_POINTS[0].mass, max_relative = 0.001);
         assert_relative_eq!(
@@ -416,7 +469,7 @@ mod tests {
             max_relative = 0.001
         );
 
-        phase.run();
+        phase.run().unwrap();
 
         assert_eq!(phase.state.time, DATA_POINTS[1].time);
         assert_relative_eq!(phase.state.mass, DATA_POINTS[1].mass, max_relative = 0.001);
@@ -439,9 +492,9 @@ mod tests {
         let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
 
         // Cycle through phases to finally build the last one
-        let mut phase = Phase::new(None, &configs[0]);
+        let mut phase = Phase::new(None, &configs[0]).unwrap();
         for config in &configs[1..] {
-            phase = Phase::new(Some(&phase), config);
+            phase = Phase::new(Some(&phase), config).unwrap();
         }
 
         // Set initial state
@@ -460,7 +513,7 @@ mod tests {
             )),
         });
 
-        phase.run();
+        phase.run().unwrap();
 
         assert_relative_eq!(
             phase.state.time_since_event,
@@ -485,18 +538,18 @@ mod tests {
     fn first_phase() -> Phase {
         let str = include_str!("../../utils/example.json");
         let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-        Phase::new(None, &configs[0])
+        Phase::new(None, &configs[0]).unwrap()
     }
 
     #[test]
     fn ends_when_falling_back_to_target() {
         let mut phase = first_phase();
-        phase.run();
+        phase.run().unwrap();
 
         phase.vehicle = Vehicle::default(); // without engines
         phase.end_criterion = (StateVariable::Altitude, 100.);
         phase.reset();
-        phase.run();
+        phase.run().unwrap();
 
         assert_relative_eq!(phase.state.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.time > 15.);
@@ -508,15 +561,55 @@ mod tests {
         phase.max_acceleration = Some(30.);
 
         let config = serde_json::from_str(r#"{"max_acceleration": null}"#).unwrap();
-        assert_eq!(Phase::new(Some(&phase), &config).max_acceleration, None);
+        assert_eq!(
+            Phase::new(Some(&phase), &config).unwrap().max_acceleration,
+            None
+        );
     }
 
     #[test]
-    #[should_panic(expected = "did not reach its end criterion")]
     fn aborts_after_max_time() {
         let mut phase = first_phase();
         phase.end_criterion = (StateVariable::Time, -1.);
         phase.max_time = 10.;
-        phase.run();
+
+        let error = PhaseError::MaxTimeReached { max_time: 10. };
+        assert_eq!(phase.run(), Err(error));
+    }
+
+    #[test]
+    fn aborts_below_min_altitude() {
+        let mut phase = first_phase();
+        phase.vehicle = Vehicle::default(); // without engines
+        phase.end_criterion = (StateVariable::Time, 1000.);
+
+        let result = phase.run();
+        assert!(matches!(result, Err(PhaseError::BelowMinAltitude { .. })));
+    }
+
+    #[test]
+    fn aborts_without_mass() {
+        let mut phase = first_phase();
+        phase.max_altitude = f64::INFINITY;
+        phase.end_criterion = (StateVariable::VelocityNorm, 30_000.);
+
+        assert_eq!(phase.run(), Err(PhaseError::NoMass));
+    }
+
+    #[test]
+    fn aborts_above_max_altitude() {
+        let mut phase = first_phase();
+        phase.max_altitude = 100.;
+
+        let error = PhaseError::AboveMaxAltitude { max_altitude: 100. };
+        assert_eq!(phase.run(), Err(error));
+    }
+
+    #[test]
+    fn aborts_when_diverged() {
+        let mut phase = first_phase();
+        phase.state.velocity.x = f64::NAN;
+
+        assert_eq!(phase.run(), Err(PhaseError::Diverged));
     }
 }
