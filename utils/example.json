@@ -53,6 +53,7 @@
         "max_acceleration": null,
         "steering": { "pitch": [ "time_since_event", [ 0, 0, 0 ] ] },
         "stepsize": 5,
+        "max_altitude": 609600,
         "end_criterion": [ "time", 15 ]
     },
     {

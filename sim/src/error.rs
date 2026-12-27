@@ -15,8 +15,12 @@ pub enum PhaseError {
     TargetNotFound,
     /// The vehicle fell below the minimum altitude. Contains the altitude in m.
     BelowMinAltitude { altitude: f64 },
+    /// The vehicle flew above the specified maximum altitude in m.
+    AboveMaxAltitude { max_altitude: f64 },
     /// The vehicle has no mass left, as the engines burned all of it.
     NoMass,
+    /// The position, velocity or mass is infinite or not a number.
+    Diverged,
 }
 
 impl Display for PhaseError {
@@ -38,10 +42,22 @@ impl Display for PhaseError {
                 "The vehicle crashed (altitude of {altitude:.0} m). \
                 Check the thrust, mass and steering or reduce the \"stepsize\"."
             ),
+            Self::AboveMaxAltitude { max_altitude } => write!(
+                f,
+                "The vehicle flew above \"max_altitude\" ({max_altitude} m). \
+                Check the steering and the \"end_criterion\" or reduce the \"stepsize\"."
+            ),
             Self::NoMass => write!(
                 f,
                 "The vehicle has no mass left. The engines also burn without propellant, \
                 so check the \"end_criterion\"."
+            ),
+            Self::Diverged => write!(
+                f,
+                "The calculation failed, as the values became too big. Either the \"stepsize\" is \
+                too big for the forces, e.g. when falling into dense air, or the engines burned \
+                almost all of the mass. Reduce the \"stepsize\", or check the steering and the \
+                \"end_criterion\"."
             ),
         }
     }

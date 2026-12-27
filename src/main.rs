@@ -8,8 +8,7 @@
 //! links or the left panel to find out more.
 //!
 //! __Info:__ The references refer to the references in the user manual.
-//! Although there should be only one reference: [3] which is the formulation
-//! manual.
+//! \[3\] is the formulation manual, and \[4\] is the utilization manual.
 
 use std::error::Error;
 use std::process;

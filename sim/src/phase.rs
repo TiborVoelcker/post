@@ -13,14 +13,14 @@ use crate::state::{State, StateVariable};
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
 use crate::utils::constants::METER_PER_FOOT;
+use crate::utils::OneTimeWarning;
 use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
 
 /// Maximum number of steps to find the target value of the end criterion.
 const MAX_TARGET_TRIES: usize = 20;
 
-/// Altitude in m below which the simulation is aborted. It is the default value
-/// of the original program (-5000 ft, utilization manual p. 6.A.6.6).
+/// Altitude in m below which the simulation is aborted.
 const MIN_ALTITUDE: f64 = -5000. * METER_PER_FOOT;
 
 /// Represents a phase.
@@ -47,10 +47,14 @@ pub struct Phase {
     stepsize: f64,
     /// The specified maximum simulation time in sec.
     max_time: f64,
+    /// The specified maximum altitude in m.
+    max_altitude: f64,
     /// The variable and its target value to end the current phase.
     end_criterion: (StateVariable, f64),
     /// Whether the current phase has ended.
     pub ended: bool,
+    /// Warning that the maximum acceleration is exceeded.
+    acceleration_warning: OneTimeWarning,
 }
 
 impl Phase {
@@ -184,9 +188,17 @@ impl Phase {
         Err(PhaseError::TargetNotFound)
     }
 
-    /// Checks that the vehicle is above [`MIN_ALTITUDE`] and has mass left, like
-    /// the original program (utilization manual p. 7.0.0.6).
+    /// Checks that the state only contains finite numbers, and that the vehicle is
+    /// within the altitude limits and has mass left.
     fn check_limits(&self) -> Result<(), PhaseError> {
+        if !self.state.to_primary_vec().iter().all(|x| x.is_finite()) {
+            return Err(PhaseError::Diverged);
+        }
+        if self.state.altitude > self.max_altitude {
+            return Err(PhaseError::AboveMaxAltitude {
+                max_altitude: self.max_altitude,
+            });
+        }
         if self.state.altitude < MIN_ALTITUDE {
             return Err(PhaseError::BelowMinAltitude {
                 altitude: self.state.altitude,
@@ -211,7 +223,7 @@ impl Phase {
         // Did the phase start being on target?
         if self.target_is_reached(&self.state) {
             self.ended = true;
-            return Ok(());
+            return self.check_limits();
         }
 
         let mut state = self.integrate(self.stepsize);
@@ -233,42 +245,35 @@ impl Phase {
         Ok(())
     }
 
-    /// Prints a warning if the current acceleration exceeds the limit. Returns
-    /// whether it did.
-    ///
-    /// The simulation continues, like in the original program (utilization
-    /// manual p. 7.0.0.7).
-    fn warn_if_acceleration_exceeded(&self) -> bool {
+    /// Prints a warning the first time the acceleration exceeds the limit.
+    fn warn_if_acceleration_exceeded(&mut self) {
         let Some(max_acceleration) = self.max_acceleration else {
-            return false;
+            return;
         };
         let acceleration = self.state.vehicle_acceleration_body.norm();
-        if acceleration <= max_acceleration * 1.001 {
-            return false;
+        if acceleration > max_acceleration * 1.001 {
+            self.acceleration_warning.print(&format!(
+                "The acceleration at {:.1} s is {acceleration:.2} m/s^2. Throttling cannot \
+                keep it below \"max_acceleration\" ({max_acceleration} m/s^2). Check the aerodynamic \
+                forces and the angle of attack. This warning is only shown once per phase.",
+                self.state.time
+            ));
         }
-
-        eprintln!(
-            "Warning: The acceleration at {:.1} s is {acceleration:.2} m/s^2. Throttling cannot \
-            keep it below \"max_acceleration\" ({max_acceleration} m/s^2). Check the aerodynamic \
-            forces and the angle of attack. This warning is only shown once per phase.",
-            self.state.time
-        );
-        true
     }
 
     /// Runs the Phase.
     ///
     /// This function repeatedly runs [`Phase::step`] until the phase has ended.
-    /// Also, it will write the current time step to output, and warn the first
-    /// time the acceleration limit is exceeded.
+    /// Also, it will write the current time step to output, and warn if the
+    /// acceleration limit is exceeded.
     pub fn run(&mut self) -> Result<(), PhaseError> {
         // Calculate initial full state
         self.state = self.system(self.state.clone());
 
-        let mut warned = self.warn_if_acceleration_exceeded();
+        self.warn_if_acceleration_exceeded();
         while !self.ended {
             self.step()?;
-            warned = warned || self.warn_if_acceleration_exceeded();
+            self.warn_if_acceleration_exceeded();
             println!(
                 "Time: {:.0}\nPosition: {:.0}\nVelocity: {:.0}\nAltitude: {:.0}\nProp mass: {:.0}\n",
                 self.state.time,
@@ -298,8 +303,10 @@ impl Default for Phase {
             integrator: Integrator::RK4,
             stepsize: 1.,
             max_time: 1e10,
+            max_altitude: 1e20 * METER_PER_FOOT,
             end_criterion: (StateVariable::TimeSinceEvent, 0.),
             ended: false,
+            acceleration_warning: OneTimeWarning::default(),
         }
     }
 }
@@ -345,6 +352,9 @@ impl Phase {
         if let Some(config) = config.max_time {
             phase.max_time = config;
         }
+        if let Some(config) = config.max_altitude {
+            phase.max_altitude = config;
+        }
         if let Some(config) = config.end_criterion {
             phase.end_criterion = config;
         }
@@ -361,11 +371,13 @@ impl Phase {
     /// Reset the phase.
     ///
     /// It will set the time since last event to zero, initialize the steering
-    /// with [`Steering::init`] and sets `ended` to false.
+    /// with [`Steering::init`], sets `ended` to false and allows the warnings to be
+    /// printed again.
     fn reset(&mut self) {
         self.state.time_since_event = 0.;
         self.steering.init(self.state.euler_angles);
         self.ended = false;
+        self.acceleration_warning = OneTimeWarning::default();
     }
 
     /// Initialize the phase.
@@ -578,8 +590,26 @@ mod tests {
     #[test]
     fn aborts_without_mass() {
         let mut phase = first_phase();
+        phase.max_altitude = f64::INFINITY;
         phase.end_criterion = (StateVariable::VelocityNorm, 30_000.);
 
         assert_eq!(phase.run(), Err(PhaseError::NoMass));
+    }
+
+    #[test]
+    fn aborts_above_max_altitude() {
+        let mut phase = first_phase();
+        phase.max_altitude = 100.;
+
+        let error = PhaseError::AboveMaxAltitude { max_altitude: 100. };
+        assert_eq!(phase.run(), Err(error));
+    }
+
+    #[test]
+    fn aborts_when_diverged() {
+        let mut phase = first_phase();
+        phase.state.velocity.x = f64::NAN;
+
+        assert_eq!(phase.run(), Err(PhaseError::Diverged));
     }
 }

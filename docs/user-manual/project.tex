@@ -101,7 +101,12 @@ compute a smaller time step and redo the simulation step.
 
 If a termination condition is not reached before the maximum simulation time
 (\json{"max_time"}), the simulation is aborted with an error. The same happens
-if the vehicle falls below an altitude of -1524 m (-5000 ft) or has no mass left.
+if the vehicle flies above the maximum altitude (\json{"max_altitude"}), falls below
+an altitude of -1524 m (-5000 ft) or has no mass left.
+
+If the step size is too big, e.g.~when falling into dense air, the calculated speed and altitude
+can grow until they cannot be calculated anymore. This also aborts the simulation with an error. A
+reasonable maximum altitude helps to detect this early.
 
 \subsubsection{Coordinate Frames}\label{coordinate-frames}
 
@@ -456,6 +461,7 @@ inherit from:
      },
      "stepsize": 1, // in s
      "max_time": 1e10, // in s
+     "max_altitude": 3.048e19, // in m
      "end_criterion": [ "time", 0 ]
    },
    { ... },

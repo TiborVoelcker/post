@@ -141,6 +141,9 @@ pub struct PhaseConfig {
     /// Maximum simulation time in sec. The simulation is aborted if a phase
     /// does not reach its end criterion before.
     pub max_time: Option<f64>,
+    /// Maximum altitude in m. The simulation is aborted if the vehicle flies
+    /// higher.
+    pub max_altitude: Option<f64>,
     /// The variable and its target value to end the phase.
     pub end_criterion: Option<(StateVariable, f64)>,
 }

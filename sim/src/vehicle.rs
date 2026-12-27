@@ -158,7 +158,7 @@ impl Vehicle {
     /// it could have resulted in an invalid acceleration.
     ///
     /// If the limit cannot be held with any amount of thrust, the throttle is 0,
-    /// like in the original program (utilization manual p. 7.0.0.7).
+    /// according to [4, p. 7.0.0.7].
     pub fn auto_throttle(
         &self,
         max_acceleration: Option<f64>,
