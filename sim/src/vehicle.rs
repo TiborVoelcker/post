@@ -231,11 +231,11 @@ pub struct Engine {
     /// in rad. First entry is Pitch, second is Yaw.
     incidence: [f64; 2],
     /// Vacuum thrust in N.
-    thrust_vac: f64,
+    pub thrust_vac: f64,
     /// Specific impulse in sec.
-    isp_vac: f64,
+    pub isp_vac: f64,
     /// Exit area in m^2
-    exit_area: f64,
+    pub exit_area: f64,
 }
 
 impl Engine {

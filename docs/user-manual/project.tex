@@ -444,7 +444,7 @@ inherit from:
          "vars": [["time", []]],
          "data": []
        },
-       "engines": [
+       "engines": [ // empty by default, shown as an example
            {
              "incidence": [ 0, 0 ], // in rad
              "thrust_vac": 0, // in N
@@ -468,6 +468,16 @@ inherit from:
    ...
  ]
 \end{lstlisting}
+
+The simulation is aborted with an error if a parameter is invalid:
+
+\begin{itemize}
+  \item The step size, the maximum acceleration, the total mass of the vehicle, the specific
+        impulse of each engine and the radii of a custom planet must be positive.
+  \item The structure mass, propellant mass, reference area, vacuum thrust and exit area must
+        not be negative.
+  \item The latitude must be between -90° and 90°, and the initial altitude at least -1524 m.
+\end{itemize}
 
 Overwriting the propellant mass will also reset the consumed propellant.
 
@@ -827,8 +837,6 @@ To read more about the code of the project, visit the
 \paragraph{Existing Issues}\label{existing-issues}
 
 \begin{itemize}
-  \item Unspecified behavior or crashing for invalid configuration (e.g.~zero
-        mass)
   \item Thrust is generated even when propellant was consumed
   \item Bad performance due to writing to stdout, unnecessary cloning or passing
         by value

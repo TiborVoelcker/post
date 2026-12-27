@@ -5,6 +5,7 @@
 //! are used if they are not declared.
 
 use crate::state::StateVariable;
+use crate::utils::constants::MIN_ALTITUDE;
 use crate::utils::Table;
 use crate::vehicle::Engine;
 use nalgebra::Vector3;
@@ -88,6 +89,34 @@ pub struct VehicleConfig {
     pub engines: Option<Vec<Engine>>,
 }
 
+impl VehicleConfig {
+    /// See [`PhaseConfig::validate`].
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.structure_mass.is_some_and(|mass| mass < 0.) {
+            return Err("`structure_mass` must not be negative");
+        }
+        if self.propellant_mass.is_some_and(|mass| mass < 0.) {
+            return Err("`propellant_mass` must not be negative");
+        }
+        if self.reference_area.is_some_and(|area| area < 0.) {
+            return Err("`reference_area` must not be negative");
+        }
+        for engine in self.engines.iter().flatten() {
+            if engine.thrust_vac < 0. {
+                return Err("`thrust_vac` must not be negative");
+            }
+            if engine.isp_vac <= 0. {
+                return Err("`isp_vac` must be positive");
+            }
+            if engine.exit_area < 0. {
+                return Err("`exit_area` must not be negative");
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// Configuration regarding the [`crate::steering::Steering`].
 ///
 /// The orientation is calculated with cubic polynomials using 4 coefficients
@@ -146,6 +175,47 @@ pub struct PhaseConfig {
     pub max_altitude: Option<f64>,
     /// The variable and its target value to end the phase.
     pub end_criterion: Option<(StateVariable, f64)>,
+}
+
+impl PhaseConfig {
+    /// Checks that the simulation can handle all specified parameters.
+    ///
+    /// # Errors
+    /// The function errors with an explanation of the first invalid parameter.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if let Some(init) = &self.init {
+            if init.latitude.abs() > 90. {
+                return Err("`latitude` must be between -90° and 90°");
+            }
+            if init.altitude < MIN_ALTITUDE {
+                return Err("`altitude` must be at least -1524 m");
+            }
+        }
+        if let Some(vehicle) = &self.vehicle {
+            vehicle.validate()?;
+        }
+        if let Some(PlanetConfig::Custom {
+            equatorial_radius,
+            polar_radius,
+            ..
+        }) = self.planet_model
+        {
+            if equatorial_radius <= 0. {
+                return Err("`equatorial_radius` must be positive");
+            }
+            if polar_radius <= 0. {
+                return Err("`polar_radius` must be positive");
+            }
+        }
+        if self.max_acceleration.flatten().is_some_and(|max| max <= 0.) {
+            return Err("`max_acceleration` must be positive, or `null` for no limit");
+        }
+        if self.stepsize.is_some_and(|stepsize| stepsize <= 0.) {
+            return Err("`stepsize` must be positive");
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

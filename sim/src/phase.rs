@@ -12,16 +12,10 @@ use crate::planet::Planet;
 use crate::state::{State, StateVariable};
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
-use crate::utils::constants::METER_PER_FOOT;
+use crate::utils::constants::{MAX_TARGET_TRIES, METER_PER_FOOT, MIN_ALTITUDE};
 use crate::utils::OneTimeWarning;
 use crate::vehicle::Vehicle;
 use nalgebra::{vector, Vector3};
-
-/// Maximum number of steps to find the target value of the end criterion.
-const MAX_TARGET_TRIES: usize = 20;
-
-/// Altitude in m below which the simulation is aborted.
-const MIN_ALTITUDE: f64 = -5000. * METER_PER_FOOT;
 
 /// Represents a phase.
 #[derive(Debug, Clone)]
@@ -313,7 +307,13 @@ impl Default for Phase {
 impl Phase {
     /// Create a new phase from the previous phase and a configuration. The
     /// phase is ready to run.
+    ///
+    /// # Errors
+    /// The function errors if a parameter is invalid, either on its own or in
+    /// combination with the parameters of the previous phase.
     pub fn new(prev_phase: Option<&Phase>, config: &PhaseConfig) -> Result<Self, PhaseError> {
+        config.validate().map_err(PhaseError::InvalidConfig)?;
+
         let mut phase;
         if let Some(prev_phase) = prev_phase {
             phase = prev_phase.clone();
@@ -362,6 +362,12 @@ impl Phase {
         if prev_phase.is_none() {
             let config = config.init.as_ref().ok_or(PhaseError::MissingInit)?;
             phase.init(config);
+        }
+
+        if phase.state.mass <= 0. {
+            return Err(PhaseError::InvalidConfig(
+                "the sum of `structure_mass` and `propellant_mass` must be positive",
+            ));
         }
 
         phase.reset();

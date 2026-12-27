@@ -38,7 +38,10 @@ impl Simulation {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
 
-        let config = serde_json::from_reader(reader)?;
+        let config: Vec<PhaseConfig> = serde_json::from_reader(reader)?;
+        if config.is_empty() {
+            return Err("The configuration must contain at least one phase.".into());
+        }
 
         Ok(Self { config })
     }
