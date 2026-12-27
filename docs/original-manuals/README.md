@@ -4,7 +4,7 @@ NASA published three manuals for POST in 1975:
 
 | Manual | PDF | Text version |
 |---|---|---|
-| Volume I: formulation manual, NASA CR-132689 | [formulations_manual.pdf](formulations_manual.pdf) | [formulation/](formulation) (in progress) |
+| Volume I: formulation manual, NASA CR-132689 | [formulations_manual.pdf](formulations_manual.pdf) | [formulation/](formulation) |
 | Volume II: utilization manual | [utilization_manual.pdf](utilization_manual.pdf) | none |
 | Volume III: programmer's manual | [programmers_manual.pdf](programmers_manual.pdf) | none |
 

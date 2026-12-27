@@ -108,6 +108,8 @@ r_I &= h + R_s(\phi_c) && \text{if } h \text{ is input,}
 \tag{VI-4}
 ```
 
+> **Typo:** With $k = (R_E/R_P)^2$ of chapter IV, the second line is $\phi_c = \tan^{-1}(\tan\phi_g / k)$. The printed $k^2 \tan\phi_g$ is only correct if $k$ means $R_P/R_E$.
+
 and
 
 ```math
@@ -237,6 +239,7 @@ V &= \mu\left[\frac{2}{r} - \frac{1}{a}\right] \\
 **[p. VI-8, PDF 83]**
 
 ```math
+\text{(no equation printed)}
 \tag{VI-14}
 ```
 
