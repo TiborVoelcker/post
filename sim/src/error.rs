@@ -41,7 +41,7 @@ impl Display for PhaseError {
             Self::TargetNotFound => write!(
                 f,
                 "The end criterion was crossed, but its exact time could not be found. \
-                Check the \"end_criterion\" or reduce the \"stepsize\"."
+                Check the \"end_criterion\", increase its tolerance or reduce the \"stepsize\"."
             ),
             Self::BelowMinAltitude { altitude } => write!(
                 f,

@@ -5,7 +5,7 @@
 //! The main logic of the equations of motion is implemented here.
 
 use crate::atmosphere::Atmosphere;
-use crate::config::{InitConfig, PhaseConfig};
+use crate::config::{default_tolerance, EndCriterion, InitConfig, PhaseConfig};
 use crate::error::PhaseError;
 use crate::integration::Integrator;
 use crate::planet::Planet;
@@ -45,8 +45,8 @@ pub struct Phase {
     max_time: f64,
     /// The specified maximum altitude in m.
     max_altitude: f64,
-    /// The variable and its target value to end the current phase.
-    end_criterion: (StateVariable, f64),
+    /// The criterion to end the current phase.
+    end_criterion: EndCriterion,
     /// Whether the current phase has ended.
     ended: bool,
     /// Warning that the maximum acceleration is exceeded.
@@ -153,12 +153,12 @@ impl Phase {
 
     /// Difference between the current and the target value of the end criterion.
     fn distance_to_target(&self, state: &State) -> f64 {
-        self.end_criterion.0.get_value(state) - self.end_criterion.1
+        self.end_criterion.variable.get_value(state) - self.end_criterion.target
     }
 
     /// Checks whether the target value is reached within the tolerance.
     fn target_is_reached(&self, state: &State) -> bool {
-        self.distance_to_target(state).abs() < 1e-3
+        self.distance_to_target(state).abs() < self.end_criterion.tolerance
     }
 
     /// Checks whether the target value was crossed between the current state and
@@ -327,10 +327,11 @@ impl Default for Phase {
             stepsize: 1.,
             max_time: 1e10,
             max_altitude: 1e20 * METER_PER_FOOT,
-            end_criterion: (
-                StateVariable::Condition(ConditionVariable::TimeSinceEvent),
-                0.,
-            ),
+            end_criterion: EndCriterion {
+                variable: StateVariable::Condition(ConditionVariable::TimeSinceEvent),
+                target: 0.,
+                tolerance: default_tolerance(),
+            },
             ended: false,
             acceleration_warning: OneTimeWarning::default(),
         }
@@ -618,7 +619,8 @@ mod tests {
         phase.run(|_| ()).unwrap();
 
         phase.vehicle = Vehicle::default(); // without engines
-        phase.end_criterion = (StateVariable::Condition(ConditionVariable::Altitude), 100.);
+        phase.end_criterion.variable = StateVariable::Condition(ConditionVariable::Altitude);
+        phase.end_criterion.target = 100.;
         phase.reset();
         phase.run(|_| ()).unwrap();
 
@@ -657,7 +659,7 @@ mod tests {
     #[test]
     fn aborts_after_max_time() {
         let mut phase = first_phase();
-        phase.end_criterion = (StateVariable::Condition(ConditionVariable::Time), -1.);
+        phase.end_criterion.target = -1.;
         phase.max_time = 10.;
 
         let error = PhaseError::MaxTimeReached { max_time: 10. };
@@ -668,7 +670,7 @@ mod tests {
     fn aborts_below_min_altitude() {
         let mut phase = first_phase();
         phase.vehicle = Vehicle::default(); // without engines
-        phase.end_criterion = (StateVariable::Condition(ConditionVariable::Time), 1000.);
+        phase.end_criterion.target = 1000.;
 
         let result = phase.run(|_| ());
         assert!(matches!(result, Err(PhaseError::BelowMinAltitude { .. })));
@@ -678,10 +680,8 @@ mod tests {
     fn aborts_without_mass() {
         let mut phase = first_phase();
         phase.max_altitude = f64::INFINITY;
-        phase.end_criterion = (
-            StateVariable::Condition(ConditionVariable::VelocityNorm),
-            30_000.,
-        );
+        phase.end_criterion.variable = StateVariable::Condition(ConditionVariable::VelocityNorm);
+        phase.end_criterion.target = 30_000.;
 
         assert_eq!(phase.run(|_| ()), Err(PhaseError::NoMass));
     }
