@@ -438,6 +438,7 @@ inherit from:
        "mass": 0, // in kg
        "propellant_mass": 0, // in kg
        "jettison_mass": 0, // in kg
+       "jettison_propellant": false,
        "reference_area": 0, // in m^2
        "drag_coeff": {"vars": [["time", []]], "data": []},
        "lift_coeff": {"vars": [["time", []]], "data": []},
@@ -486,17 +487,19 @@ The masses describe the vehicle at the beginning of the phase in which they are 
 \begin{itemize}
   \item \json{"mass"} is the total mass, including the propellant.
   \item \json{"propellant_mass"} is the propellant which is available to the current stage. It is
-        part of the total mass and does not change it. The propellant of later stages is only
-        included in \json{"mass"}, until their phase sets \json{"propellant_mass"}.
-  \item \json{"jettison_mass"} is dropped from the total mass, e.g.~to separate a stage. The
-        remaining propellant stays the same. To drop leftover propellant as well, include it in
-        \json{"jettison_mass"} and set the new \json{"propellant_mass"}. The mass is only dropped
-        once, so the next phase does not inherit it. It is ignored if \json{"mass"} is specified
-        in the same phase.
+        part of the total mass, so setting it does not make the vehicle heavier. The propellant of
+        later stages is only included in \json{"mass"}, until their phase sets
+        \json{"propellant_mass"}.
+  \item \json{"jettison_mass"} is dropped from the total mass, e.g.~to separate a stage. It does not
+        include leftover propellant.
+  \item \json{"jettison_propellant"} also drops the propellant which is left from the previous
+        phase, if it is \json{true}.
 \end{itemize}
 
 If they are not specified, the vehicle keeps the total mass and the remaining propellant from the
-end of the previous phase.
+end of the previous phase. Mass is only jettisoned once, so the next phase does not inherit
+\json{"jettison_mass"} and \json{"jettison_propellant"}. If \json{"mass"} is specified in the same
+phase, it is the total mass after jettisoning.
 
 Setting a parameter to \json{null} is the same as not specifying it, so it will not be overwritten.
 The only exception is \json{"max_acceleration"}, where \json{null} switches the limit off.

@@ -371,14 +371,16 @@ impl Phase {
             phase.vehicle.update_with_config(config);
 
             // Masses at the beginning of the phase, according to [3, p. V-1] and
-            // [4, p. 6.A.24.1 ff.]. Jettisoning does not change the remaining
-            // propellant.
-            let mass = config
-                .mass
-                .unwrap_or(phase.state.primary.mass - config.jettison_mass.unwrap_or(0.));
-            let propellant_mass = config
-                .propellant_mass
-                .unwrap_or(phase.state.conditions.propellant_mass);
+            // [4, p. 6.A.24.1 ff.].
+            let mut mass = phase.state.primary.mass - config.jettison_mass.unwrap_or(0.);
+            let mut propellant_mass = phase.state.conditions.propellant_mass;
+            if config.jettison_propellant == Some(true) {
+                // It is negative if the engines burned more than available
+                mass -= propellant_mass.max(0.);
+                propellant_mass = 0.;
+            }
+            let mass = config.mass.unwrap_or(mass);
+            let propellant_mass = config.propellant_mass.unwrap_or(propellant_mass);
             phase.state.primary.mass = mass;
             phase.vehicle.burnout_mass = mass - propellant_mass;
         }
@@ -647,6 +649,22 @@ mod tests {
             next_phase.state.conditions.propellant_mass,
             phase.state.conditions.propellant_mass
         );
+    }
+
+    #[test]
+    fn jettison_drops_leftover_propellant() {
+        let phase = first_phase();
+        let config = serde_json::from_str(
+            r#"{"vehicle": {"jettison_mass": 1000, "jettison_propellant": true}}"#,
+        )
+        .unwrap();
+        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+
+        assert_relative_eq!(
+            next_phase.state.primary.mass,
+            phase.vehicle.burnout_mass - 1000.
+        );
+        assert_eq!(next_phase.state.conditions.propellant_mass, 0.);
     }
 
     #[test]
