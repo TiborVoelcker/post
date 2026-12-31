@@ -107,211 +107,156 @@ impl State {
     }
 }
 
-/// An enum for choosing a state variable.
-#[derive(Debug, Default, Copy, Clone, Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum StateVariable {
-    /// Simulation time
-    #[default]
-    Time,
-    /// Time since the last event
-    TimeSinceEvent,
-    /// Inertial position (X)
-    Position1,
-    /// Inertial position (Y)
-    Position2,
-    /// Inertial position (Z)
-    Position3,
-    /// Distance from earth center
-    PositionNorm,
-    /// Earth-relative position (X)
-    PositionPlanet1,
-    /// Earth-relative position (Y)
-    PositionPlanet2,
-    /// Earth-relative position (Z)
-    PositionPlanet3,
-    /// Height above surface
-    Altitude,
-    /// Used for the atmospheric model
-    AltitudeGeopotential,
-    /// Inertial velocity (X)
-    Velocity1,
-    /// Inertial velocity (Y)
-    Velocity2,
-    /// Inertial velocity (Z)
-    Velocity3,
-    /// Total inertial velocity
-    VelocityNorm,
-    /// Earth-relative velocity (X)
-    VelocityPlanet1,
-    /// Earth-relative velocity (Y)
-    VelocityPlanet2,
-    /// Earth-relative velocity (Z)
-    VelocityPlanet3,
-    /// Total earth-relative velocity
-    VelocityPlanetNorm,
-    /// Atmosphere-relative velocity (X)
-    VelocityAtmosphere1,
-    /// Atmosphere-relative velocity (Y)
-    VelocityAtmosphere2,
-    /// Atmosphere-relative velocity (Z)
-    VelocityAtmosphere3,
-    /// Total atmosphere-relative velocity
-    VelocityAtmosphereNorm,
-    /// Inertial acceleration (X)
-    Acceleration1,
-    /// Inertial acceleration (Y)
-    Acceleration2,
-    /// Inertial acceleration (Z)
-    Acceleration3,
-    /// Total inertial acceleration
-    AccelerationNorm,
-    /// Thrust force in body frame (X)
-    ThrustForceBody1,
-    /// Thrust force in body frame (Y)
-    ThrustForceBody2,
-    /// Thrust force in body frame (Z)
-    ThrustForceBody3,
-    /// Total thrust force in body frame
-    ThrustForceBodyNorm,
-    /// Aerodynamic force in body frame (X)
-    AeroForceBody1,
-    /// Aerodynamic force in body frame (Y)
-    AeroForceBody2,
-    /// Aerodynamic force in body frame (Z)
-    AeroForceBody3,
-    /// Total aerodynamic force in body frame
-    AeroForceBodyNorm,
-    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (X)
-    VehicleAccelerationBody1,
-    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Y)
-    VehicleAccelerationBody2,
-    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Z)
-    VehicleAccelerationBody3,
-    /// Total vehicle sensed acceleration
-    VehicleAccelerationBodyNorm,
-    /// Acceleration due to gravity (X)
-    GravityAcceleration1,
-    /// Acceleration due to gravity (Y)
-    GravityAcceleration2,
-    /// Acceleration due to gravity (Z)
-    GravityAcceleration3,
-    /// Total acceleration due to gravity
-    GravityAccelerationNorm,
-    /// Total vehicle mass
-    Mass,
-    /// Propellant mass
-    PropellantMass,
-    /// Propellant massflow
-    Massflow,
-    /// Atmosphere temperature
-    Temperature,
-    /// Atmosphere pressure
-    Pressure,
-    /// Atmosphere density
-    Density,
-    /// Vehicle mach number
-    MachNumber,
-    /// Dynamic pressure
-    DynamicPressure,
-    /// Angle of attack
-    Alpha,
-    /// Roll angle with respect to launch frame
-    EulerAnglesRoll,
-    /// Yaw angle with respect to launch frame
-    EulerAnglesYaw,
-    /// Pitch angle with respect to launch frame
-    EulerAnglesPitch,
-    /// Computed auto-throttle
-    Throttle,
+/// Defines the enum [`StateVariable`]. Each entry is the name of a variable, and
+/// its field in the [`State`].
+///
+/// Variables marked with `#[tables]` can be used in tables. They must be
+/// calculated before the aerodynamic forces, which depend on the tables.
+macro_rules! state_variables {
+    ($(
+        $(#[doc = $doc:literal])*
+        // `$empty` is always empty, but Rust needs a variable in each `$(...)?`
+        $(#[tables $($empty:tt)?])?
+        $name:ident => $field:ident $([$index:literal])? $(.$method:ident())?,
+    )*) => {
+        /// An enum for choosing a state variable.
+        #[derive(Debug, Copy, Clone, Deserialize, PartialEq)]
+        #[serde(rename_all = "snake_case")]
+        pub enum StateVariable {
+            $($(#[doc = $doc])* $name,)*
+        }
+
+        impl StateVariable {
+            /// The variables which can be used in tables.
+            pub const FOR_TABLES: &[Self] = &[$($($($empty)? Self::$name,)?)*];
+
+            /// Retrieves the value from a state object.
+            pub fn get_value(&self, state: &State) -> f64 {
+                match self {
+                    $(Self::$name => state.$field $([$index])? $(.$method())?,)*
+                }
+            }
+        }
+
+        impl Default for StateVariable {
+            fn default() -> Self {
+                Self::Time
+            }
+        }
+    };
 }
 
-impl StateVariable {
-    /// Whether the variable can be used in tables. The others are calculated
-    /// after the aerodynamic forces, which depend on the tables.
-    pub fn is_available_for_tables(&self) -> bool {
-        !matches!(
-            self,
-            Self::Acceleration1
-                | Self::Acceleration2
-                | Self::Acceleration3
-                | Self::AccelerationNorm
-                | Self::ThrustForceBody1
-                | Self::ThrustForceBody2
-                | Self::ThrustForceBody3
-                | Self::ThrustForceBodyNorm
-                | Self::AeroForceBody1
-                | Self::AeroForceBody2
-                | Self::AeroForceBody3
-                | Self::AeroForceBodyNorm
-                | Self::VehicleAccelerationBody1
-                | Self::VehicleAccelerationBody2
-                | Self::VehicleAccelerationBody3
-                | Self::VehicleAccelerationBodyNorm
-                | Self::Massflow
-                | Self::Throttle
-        )
-    }
-
-    /// Retrieves the value from a state object
-    pub fn get_value(&self, state: &State) -> f64 {
-        match self {
-            StateVariable::Time => state.time,
-            StateVariable::TimeSinceEvent => state.time_since_event,
-            StateVariable::Position1 => state.position[0],
-            StateVariable::Position2 => state.position[1],
-            StateVariable::Position3 => state.position[2],
-            StateVariable::PositionNorm => state.position.norm(),
-            StateVariable::PositionPlanet1 => state.position_planet[0],
-            StateVariable::PositionPlanet2 => state.position_planet[1],
-            StateVariable::PositionPlanet3 => state.position_planet[2],
-            StateVariable::Altitude => state.altitude,
-            StateVariable::AltitudeGeopotential => state.altitude_geopotential,
-            StateVariable::Velocity1 => state.velocity[0],
-            StateVariable::Velocity2 => state.velocity[1],
-            StateVariable::Velocity3 => state.velocity[2],
-            StateVariable::VelocityNorm => state.velocity.norm(),
-            StateVariable::VelocityPlanet1 => state.velocity_planet[0],
-            StateVariable::VelocityPlanet2 => state.velocity_planet[1],
-            StateVariable::VelocityPlanet3 => state.velocity_planet[2],
-            StateVariable::VelocityPlanetNorm => state.velocity_planet.norm(),
-            StateVariable::VelocityAtmosphere1 => state.velocity_atmosphere[0],
-            StateVariable::VelocityAtmosphere2 => state.velocity_atmosphere[1],
-            StateVariable::VelocityAtmosphere3 => state.velocity_atmosphere[2],
-            StateVariable::VelocityAtmosphereNorm => state.velocity_atmosphere.norm(),
-            StateVariable::Acceleration1 => state.acceleration[0],
-            StateVariable::Acceleration2 => state.acceleration[1],
-            StateVariable::Acceleration3 => state.acceleration[2],
-            StateVariable::AccelerationNorm => state.acceleration.norm(),
-            StateVariable::ThrustForceBody1 => state.thrust_force_body[0],
-            StateVariable::ThrustForceBody2 => state.thrust_force_body[1],
-            StateVariable::ThrustForceBody3 => state.thrust_force_body[2],
-            StateVariable::ThrustForceBodyNorm => state.thrust_force_body.norm(),
-            StateVariable::AeroForceBody1 => state.aero_force_body[0],
-            StateVariable::AeroForceBody2 => state.aero_force_body[1],
-            StateVariable::AeroForceBody3 => state.aero_force_body[2],
-            StateVariable::AeroForceBodyNorm => state.aero_force_body.norm(),
-            StateVariable::VehicleAccelerationBody1 => state.vehicle_acceleration_body[0],
-            StateVariable::VehicleAccelerationBody2 => state.vehicle_acceleration_body[1],
-            StateVariable::VehicleAccelerationBody3 => state.vehicle_acceleration_body[2],
-            StateVariable::VehicleAccelerationBodyNorm => state.vehicle_acceleration_body.norm(),
-            StateVariable::GravityAcceleration1 => state.gravity_acceleration[0],
-            StateVariable::GravityAcceleration2 => state.gravity_acceleration[1],
-            StateVariable::GravityAcceleration3 => state.gravity_acceleration[2],
-            StateVariable::GravityAccelerationNorm => state.gravity_acceleration.norm(),
-            StateVariable::Mass => state.mass,
-            StateVariable::PropellantMass => state.propellant_mass,
-            StateVariable::Massflow => state.massflow,
-            StateVariable::Temperature => state.temperature,
-            StateVariable::Pressure => state.pressure,
-            StateVariable::Density => state.density,
-            StateVariable::MachNumber => state.mach_number,
-            StateVariable::DynamicPressure => state.dynamic_pressure,
-            StateVariable::Alpha => state.alpha,
-            StateVariable::EulerAnglesRoll => state.euler_angles[0],
-            StateVariable::EulerAnglesYaw => state.euler_angles[1],
-            StateVariable::EulerAnglesPitch => state.euler_angles[2],
-            StateVariable::Throttle => state.throttle,
-        }
-    }
+state_variables! {
+    /// Simulation time
+    #[tables] Time => time,
+    /// Time since the last event
+    #[tables] TimeSinceEvent => time_since_event,
+    /// Inertial position (X)
+    #[tables] Position1 => position[0],
+    /// Inertial position (Y)
+    #[tables] Position2 => position[1],
+    /// Inertial position (Z)
+    #[tables] Position3 => position[2],
+    /// Distance from earth center
+    #[tables] PositionNorm => position.norm(),
+    /// Earth-relative position (X)
+    #[tables] PositionPlanet1 => position_planet[0],
+    /// Earth-relative position (Y)
+    #[tables] PositionPlanet2 => position_planet[1],
+    /// Earth-relative position (Z)
+    #[tables] PositionPlanet3 => position_planet[2],
+    /// Height above surface
+    #[tables] Altitude => altitude,
+    /// Used for the atmospheric model
+    #[tables] AltitudeGeopotential => altitude_geopotential,
+    /// Inertial velocity (X)
+    #[tables] Velocity1 => velocity[0],
+    /// Inertial velocity (Y)
+    #[tables] Velocity2 => velocity[1],
+    /// Inertial velocity (Z)
+    #[tables] Velocity3 => velocity[2],
+    /// Total inertial velocity
+    #[tables] VelocityNorm => velocity.norm(),
+    /// Earth-relative velocity (X)
+    #[tables] VelocityPlanet1 => velocity_planet[0],
+    /// Earth-relative velocity (Y)
+    #[tables] VelocityPlanet2 => velocity_planet[1],
+    /// Earth-relative velocity (Z)
+    #[tables] VelocityPlanet3 => velocity_planet[2],
+    /// Total earth-relative velocity
+    #[tables] VelocityPlanetNorm => velocity_planet.norm(),
+    /// Atmosphere-relative velocity (X)
+    #[tables] VelocityAtmosphere1 => velocity_atmosphere[0],
+    /// Atmosphere-relative velocity (Y)
+    #[tables] VelocityAtmosphere2 => velocity_atmosphere[1],
+    /// Atmosphere-relative velocity (Z)
+    #[tables] VelocityAtmosphere3 => velocity_atmosphere[2],
+    /// Total atmosphere-relative velocity
+    #[tables] VelocityAtmosphereNorm => velocity_atmosphere.norm(),
+    /// Inertial acceleration (X)
+    Acceleration1 => acceleration[0],
+    /// Inertial acceleration (Y)
+    Acceleration2 => acceleration[1],
+    /// Inertial acceleration (Z)
+    Acceleration3 => acceleration[2],
+    /// Total inertial acceleration
+    AccelerationNorm => acceleration.norm(),
+    /// Thrust force in body frame (X)
+    ThrustForceBody1 => thrust_force_body[0],
+    /// Thrust force in body frame (Y)
+    ThrustForceBody2 => thrust_force_body[1],
+    /// Thrust force in body frame (Z)
+    ThrustForceBody3 => thrust_force_body[2],
+    /// Total thrust force in body frame
+    ThrustForceBodyNorm => thrust_force_body.norm(),
+    /// Aerodynamic force in body frame (X)
+    AeroForceBody1 => aero_force_body[0],
+    /// Aerodynamic force in body frame (Y)
+    AeroForceBody2 => aero_force_body[1],
+    /// Aerodynamic force in body frame (Z)
+    AeroForceBody3 => aero_force_body[2],
+    /// Total aerodynamic force in body frame
+    AeroForceBodyNorm => aero_force_body.norm(),
+    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (X)
+    VehicleAccelerationBody1 => vehicle_acceleration_body[0],
+    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Y)
+    VehicleAccelerationBody2 => vehicle_acceleration_body[1],
+    /// Vehicle sensed acceleration => Acceleration due to thrust and aero forces (Z)
+    VehicleAccelerationBody3 => vehicle_acceleration_body[2],
+    /// Total vehicle sensed acceleration
+    VehicleAccelerationBodyNorm => vehicle_acceleration_body.norm(),
+    /// Acceleration due to gravity (X)
+    #[tables] GravityAcceleration1 => gravity_acceleration[0],
+    /// Acceleration due to gravity (Y)
+    #[tables] GravityAcceleration2 => gravity_acceleration[1],
+    /// Acceleration due to gravity (Z)
+    #[tables] GravityAcceleration3 => gravity_acceleration[2],
+    /// Total acceleration due to gravity
+    #[tables] GravityAccelerationNorm => gravity_acceleration.norm(),
+    /// Total vehicle mass
+    #[tables] Mass => mass,
+    /// Propellant mass
+    #[tables] PropellantMass => propellant_mass,
+    /// Propellant massflow
+    Massflow => massflow,
+    /// Atmosphere temperature
+    #[tables] Temperature => temperature,
+    /// Atmosphere pressure
+    #[tables] Pressure => pressure,
+    /// Atmosphere density
+    #[tables] Density => density,
+    /// Vehicle mach number
+    #[tables] MachNumber => mach_number,
+    /// Dynamic pressure
+    #[tables] DynamicPressure => dynamic_pressure,
+    /// Angle of attack
+    #[tables] Alpha => alpha,
+    /// Roll angle with respect to launch frame
+    #[tables] EulerAnglesRoll => euler_angles[0],
+    /// Yaw angle with respect to launch frame
+    #[tables] EulerAnglesYaw => euler_angles[1],
+    /// Pitch angle with respect to launch frame
+    #[tables] EulerAnglesPitch => euler_angles[2],
+    /// Computed auto-throttle
+    Throttle => throttle,
 }

@@ -63,7 +63,7 @@ impl Phase {
     /// The steering can use every state variable. If a variable is calculated
     /// after the steering, it is the value of the last time step, similar to a
     /// control computer. Tables can only use variables which are calculated
-    /// before them (see [`StateVariable::is_available_for_tables`]).
+    /// before them (see [`StateVariable::FOR_TABLES`]).
     fn system(&self, mut state: State) -> State {
         // Order of calculation is important, as they are dependent on each other
         // Faulty order will not raise warnings, but use values of the last time step!

@@ -127,7 +127,7 @@ mod init {
             return Err(TableInitError::InvalidDimension);
         };
 
-        if !var.is_available_for_tables() {
+        if !StateVariable::FOR_TABLES.contains(var) {
             return Err(TableInitError::UnavailableVariable);
         }
         if !bases.windows(2).all(|w| w[0] < w[1]) {
