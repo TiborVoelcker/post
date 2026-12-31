@@ -254,7 +254,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::PhaseConfig;
+    use crate::config::SimulationConfig;
     use crate::example_data::DATA_POINTS;
     use crate::transformations::inertial_to_body;
     use approx::assert_relative_eq;
@@ -288,11 +288,11 @@ mod tests {
 
         let str = include_str!("../../utils/example.json");
 
-        let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+        let config: SimulationConfig = serde_json::from_str(str).unwrap();
 
         // Cycle through phases to finally build the last one
         let mut vehicles = Vec::new();
-        for config in &configs {
+        for config in &config.phases {
             if let Some(config) = &config.vehicle {
                 let mut vehicle = Vehicle::default();
                 vehicle.update_with_config(config);

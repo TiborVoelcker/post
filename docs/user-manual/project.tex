@@ -413,40 +413,40 @@ To execute the example, run:
 
 \subsection{Configuration File}\label{configuration-file}
 
-The \gls{json} configuration file consists of an array of configurations, one for
-each phase. Each phase is inheriting the configuration of the previous phase.
-Then the specified parameters are overwritten.
+The \gls{json} configuration file consists of the planet model, the initial values at launch
+(\json{"init"}) and an array of configurations, one for each phase. Each phase is inheriting the
+configuration of the previous phase. Then the specified parameters are overwritten.
 
-As the first phase does not have a previous phase, there is a default phase to
-inherit from:
+As the first phase does not have a previous phase, it inherits the default values shown here:
 
 \begin{lstlisting}[language=json,mathescape]
- [
-   {
-     "planet_model": "spherical",
-     "atmosphere": {
-       "enabled": false,
-       "wind": [ 0, 0, 0 ] // in m/s
-     },
-     "init": {
-       "latitude": 0, // in $\text{°}$
-       "longitude": 0, // in $\text{°}$
-       "azimuth": 0, // in $\text{°}$
-       "altitude": 0, // in m
-       "mass": 0 // in kg
-     },
-     "vehicle": {
-       "propellant_mass": 0, // in kg
-       "jettison_mass": 0, // in kg
-       "jettison_propellant": false,
-       "reference_area": 0, // in m^2
-       "drag_coeff": {"vars": [["time", []]], "data": []},
-       "lift_coeff": {"vars": [["time", []]], "data": []},
-       "side_force_coeff": {
-         "vars": [["time", []]],
-         "data": []
+ {
+   "planet_model": "spherical",
+   "init": { // required, there are no default values
+     "latitude": 0, // in $\text{°}$
+     "longitude": 0, // in $\text{°}$
+     "azimuth": 0, // in $\text{°}$
+     "altitude": 0, // in m
+     "mass": 0 // in kg
+   },
+   "phases": [
+     {
+       "atmosphere": {
+         "enabled": false,
+         "wind": [ 0, 0, 0 ] // in m/s
        },
-       "engines": [ // empty by default, shown as an example
+       "vehicle": {
+         "propellant_mass": 0, // in kg
+         "jettison_mass": 0, // in kg
+         "jettison_propellant": false,
+         "reference_area": 0, // in m^2
+         "drag_coeff": {"vars": [["time", []]], "data": []},
+         "lift_coeff": {"vars": [["time", []]], "data": []},
+         "side_force_coeff": {
+           "vars": [["time", []]],
+           "data": []
+         },
+         "engines": [ // empty by default, shown as an example
            {
              "incidence": [ 0, 0 ], // in rad
              "thrust_vac": 0, // in N
@@ -457,19 +457,19 @@ inherit from:
        },
        "max_acceleration": null, // in m/s^2, null for no limit
        "steering": {
-       "roll": [ "time", [ 0, 0, 0 ] ], // in $\text{°}$
-       "yaw": [ "time", [ 0, 0, 0 ] ], // in $\text{°}$
-       "pitch": [ "time", [ 0, 0, 0 ] ]  // in $\text{°}$
+         "roll": [ "time", [ 0, 0, 0 ] ], // in $\text{°}$
+         "yaw": [ "time", [ 0, 0, 0 ] ], // in $\text{°}$
+         "pitch": [ "time", [ 0, 0, 0 ] ]  // in $\text{°}$
+       },
+       "stepsize": 1, // in s
+       "max_time": 1e10, // in s
+       "max_altitude": 3.048e19, // in m
+       "end_criterion": [ "time", 0 ]
      },
-     "stepsize": 1, // in s
-     "max_time": 1e10, // in s
-     "max_altitude": 3.048e19, // in m
-     "end_criterion": [ "time", 0 ]
-   },
-   { ... },
-   ...
- ]
-\end{lstlisting}
+     { ... },
+     ...
+   ]
+ }\end{lstlisting}
 
 The simulation is aborted with an error if a parameter is invalid:
 
@@ -508,7 +508,7 @@ forces are too big, the simulation prints a warning and continues with the excee
 
 \paragraph{Planet model}
 
-The planet model has 4 valid parameters:
+The planet model is the same for the whole simulation. It has 4 valid parameters:
 \json{"spherical"}, \json{"fisher1960"}, \json{"smithsonian"}, or a custom model. A custom planet model must be
 specified with:
 

@@ -5,7 +5,7 @@
 //! The main logic of the equations of motion is implemented here.
 
 use crate::atmosphere::Atmosphere;
-use crate::config::{InitConfig, PhaseConfig};
+use crate::config::{PhaseConfig, SimulationConfig};
 use crate::error::PhaseError;
 use crate::integration::Integrator;
 use crate::planet::Planet;
@@ -316,8 +316,7 @@ impl Phase {
 }
 
 impl Default for Phase {
-    /// The default Phase or Phase 0. The first phase will inherit from this
-    /// phase and overwrite its parameters with its configuration.
+    /// The default parameters, which [`Phase::init`] builds on.
     ///
     /// It has no propellant, and its Euler angles are zero. The rest of its state
     /// is calculated by [`Phase::reset`].
@@ -350,24 +349,12 @@ impl Phase {
     /// # Errors
     /// The function errors if a parameter is invalid, either on its own or in
     /// combination with the parameters of the previous phase.
-    pub fn new(prev_phase: Option<&Phase>, config: &PhaseConfig) -> Result<Self, PhaseError> {
+    pub fn new(prev_phase: &Phase, config: &PhaseConfig) -> Result<Self, PhaseError> {
         config.validate().map_err(PhaseError::InvalidConfig)?;
 
-        let mut phase;
-        if let Some(prev_phase) = prev_phase {
-            phase = prev_phase.clone();
-        } else {
-            phase = Self::default();
-        }
+        let mut phase = prev_phase.clone();
 
         // Update previous phase with values from config
-        if let Some(config) = &config.planet_model {
-            phase.planet = Planet::update_with_config(config);
-        }
-        if prev_phase.is_none() {
-            let config = config.init.as_ref().ok_or(PhaseError::MissingInit)?;
-            phase.init(config);
-        }
         if let Some(config) = &config.atmosphere {
             phase.atmosphere.update_with_config(config);
         }
@@ -436,68 +423,80 @@ impl Phase {
         self.state = self.system(self.state.primary.clone());
     }
 
-    /// Initialize the phase.
+    /// Create phase 0, which the first phase inherits from. It cannot be run.
     ///
-    /// Only the first phase will be initialized. The function initializes the
-    /// launch frame and sets the state position, velocity and mass.
-    pub fn init(&mut self, config: &InitConfig) -> &mut Self {
+    /// The function sets the planet, the launch frame and the state position,
+    /// velocity and mass. The rest are the default parameters.
+    ///
+    /// # Errors
+    /// The function errors if a parameter is invalid.
+    pub fn init(config: &SimulationConfig) -> Result<Self, PhaseError> {
+        config.validate().map_err(PhaseError::InvalidConfig)?;
+
+        let mut phase = Self::default();
+        if let Some(config) = &config.planet_model {
+            phase.planet = Planet::from_config(config);
+        }
+
+        let config = &config.init;
         let (lat, long, az) = (
             config.latitude.to_radians(),
             config.longitude.to_radians(),
             config.azimuth.to_radians(),
         );
 
-        let k = (self.planet.equatorial_radius / self.planet.polar_radius).powi(2);
+        let k = (phase.planet.equatorial_radius / phase.planet.polar_radius).powi(2);
 
         // [3, eq. VI-4] gives `atan(k^2 * tan(lat))`, which requires `k = R_P / R_E`.
         // With `k = (R_E / R_P)^2` from [3, eq. IV-1], we get `atan(tan(lat) / k)`.
         let geocentric_lat = f64::atan(lat.tan() / k);
 
-        self.launch = [lat, long, az];
+        phase.launch = [lat, long, az];
 
-        let distance_to_surface =
-            self.planet.equatorial_radius / f64::sqrt(1. + (k - 1.) * geocentric_lat.sin().powi(2));
+        let distance_to_surface = phase.planet.equatorial_radius
+            / f64::sqrt(1. + (k - 1.) * geocentric_lat.sin().powi(2));
 
-        self.state.primary.position = (distance_to_surface + config.altitude)
+        phase.state.primary.position = (distance_to_surface + config.altitude)
             * vector![
                 geocentric_lat.cos() * long.cos(),
                 geocentric_lat.cos() * long.sin(),
                 geocentric_lat.sin()
             ];
 
-        self.state.primary.velocity = -self
+        phase.state.primary.velocity = -phase
             .planet
-            .velocity_planet(self.state.primary.position, Vector3::zeros());
+            .velocity_planet(phase.state.primary.position, Vector3::zeros());
 
         // The vehicle has no propellant, unless its configuration declares it
-        self.state.primary.mass = config.mass;
-        self.vehicle.burnout_mass = config.mass;
+        phase.state.primary.mass = config.mass;
+        phase.vehicle.burnout_mass = config.mass;
 
-        self
+        Ok(phase)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{PlanetConfig, SteeringConfig};
+    use crate::config::{InitConfig, PlanetConfig, SteeringConfig};
     use crate::example_data::DATA_POINTS;
     use crate::transformations::inertial_to_launch;
     use approx::{assert_abs_diff_eq, assert_relative_eq};
 
     #[test]
     fn init_on_oblate_planet() {
-        let mut phase = Phase {
-            planet: Planet::update_with_config(&PlanetConfig::Fisher1960),
-            ..Default::default()
-        };
-        phase.init(&InitConfig {
-            latitude: 28.5,
-            longitude: 279.4,
-            azimuth: 90.,
-            altitude: 5000.,
-            mass: 1.,
-        });
+        let phase = Phase::init(&SimulationConfig {
+            planet_model: Some(PlanetConfig::Fisher1960),
+            init: InitConfig {
+                latitude: 28.5,
+                longitude: 279.4,
+                azimuth: 90.,
+                altitude: 5000.,
+                mass: 1.,
+            },
+            phases: vec![],
+        })
+        .unwrap();
         let position = phase.state.primary.position;
 
         assert_abs_diff_eq!(phase.planet.altitude(position), 5000., epsilon = 1e-6);
@@ -512,11 +511,7 @@ mod tests {
 
     #[test]
     fn phase_1() {
-        let str = include_str!("../../utils/example.json");
-
-        let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-
-        let mut phase = Phase::new(None, &configs[0]).unwrap();
+        let mut phase = first_phase();
 
         assert_relative_eq!(
             phase.state.primary.mass,
@@ -567,12 +562,12 @@ mod tests {
     fn phase_11() {
         let str = include_str!("../../utils/example.json");
 
-        let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+        let config: SimulationConfig = serde_json::from_str(str).unwrap();
 
         // Cycle through phases to finally build the last one
-        let mut phase = Phase::new(None, &configs[0]).unwrap();
-        for config in &configs[1..] {
-            phase = Phase::new(Some(&phase), config).unwrap();
+        let mut phase = Phase::init(&config).unwrap();
+        for config in &config.phases {
+            phase = Phase::new(&phase, config).unwrap();
         }
 
         // Set initial state
@@ -620,8 +615,8 @@ mod tests {
     /// 15 s.
     fn first_phase() -> Phase {
         let str = include_str!("../../utils/example.json");
-        let configs: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
-        Phase::new(None, &configs[0]).unwrap()
+        let config: SimulationConfig = serde_json::from_str(str).unwrap();
+        Phase::new(&Phase::init(&config).unwrap(), &config.phases[0]).unwrap()
     }
 
     #[test]
@@ -642,7 +637,7 @@ mod tests {
     fn jettison_keeps_propellant() {
         let phase = first_phase();
         let config = serde_json::from_str(r#"{"vehicle": {"jettison_mass": 1000}}"#).unwrap();
-        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+        let next_phase = Phase::new(&phase, &config).unwrap();
 
         assert_relative_eq!(
             next_phase.state.primary.mass,
@@ -661,7 +656,7 @@ mod tests {
             r#"{"vehicle": {"jettison_mass": 1000, "jettison_propellant": true}}"#,
         )
         .unwrap();
-        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+        let next_phase = Phase::new(&phase, &config).unwrap();
 
         assert_relative_eq!(
             next_phase.state.primary.mass,
@@ -676,10 +671,7 @@ mod tests {
         phase.max_acceleration = Some(30.);
 
         let config = serde_json::from_str(r#"{"max_acceleration": null}"#).unwrap();
-        assert_eq!(
-            Phase::new(Some(&phase), &config).unwrap().max_acceleration,
-            None
-        );
+        assert_eq!(Phase::new(&phase, &config).unwrap().max_acceleration, None);
     }
 
     #[test]
