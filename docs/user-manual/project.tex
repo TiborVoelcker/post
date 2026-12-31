@@ -432,10 +432,10 @@ inherit from:
        "latitude": 0, // in $\text{°}$
        "longitude": 0, // in $\text{°}$
        "azimuth": 0, // in $\text{°}$
-       "altitude": 0 // in m
+       "altitude": 0, // in m
+       "mass": 0 // in kg
      },
      "vehicle": {
-       "mass": 0, // in kg
        "propellant_mass": 0, // in kg
        "jettison_mass": 0, // in kg
        "jettison_propellant": false,
@@ -485,7 +485,7 @@ The simulation is aborted with an error if a parameter is invalid:
 The masses describe the vehicle at the beginning of the phase in which they are specified:
 
 \begin{itemize}
-  \item \json{"mass"} is the total mass, including the propellant.
+  \item \json{"mass"} is the total mass at launch, including the propellant.
   \item \json{"propellant_mass"} is the propellant which is available to the current stage. It is
         part of the total mass, so setting it does not make the vehicle heavier.
   \item \json{"jettison_mass"} is dropped at the beginning of the phase.
@@ -495,7 +495,7 @@ The masses describe the vehicle at the beginning of the phase in which they are 
 
 If they are not specified, the vehicle keeps the total mass and the remaining propellant from the
 end of the previous phase. \json{"jettison_mass"} and \json{"jettison_propellant"} are not inherited
-by the next phase. They are ignored, if \json{"mass"} is specified in the same phase.
+by the next phase.
 
 Setting a parameter to \json{null} is the same as not specifying it, so it will not be overwritten.
 The only exception is \json{"max_acceleration"}, where \json{null} switches the limit off.
@@ -682,7 +682,8 @@ are deemed unnecessary for now.
 While this project only includes initialization using geodetic latitude,
 longitude and altitude, the original program also included initialization with
 inertial position and velocity, with orbit parameters and a few others. The
-most important of which are planned to be implemented in the future.
+most important of which are planned to be implemented in the future. It could also
+set a new total mass in every phase, not only at launch.
 
 \paragraph{Steering}
 
