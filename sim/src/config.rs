@@ -1,4 +1,4 @@
-//! Defines the [`PhaseConfig`] which can deserialize the configuration file.
+//! Defines the [`SimulationConfig`] which can deserialize the configuration file.
 //! It holds the configuration for each phase and can be used to build it.
 //!
 //! Most fields are declared as `Option`s, as the values of the previous phase
@@ -152,20 +152,59 @@ fn deserialize_nullable<'de, D: Deserializer<'de>>(
     Option::deserialize(deserializer).map(Some)
 }
 
+/// Configuration of the [`crate::Simulation`].
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SimulationConfig {
+    /// Planet configuration. It is a spherical earth if it is not declared.
+    pub planet_model: Option<PlanetConfig>,
+    /// Initialization configuration.
+    pub init: InitConfig,
+    /// Configuration of each phase.
+    pub phases: Vec<PhaseConfig>,
+}
+
+impl SimulationConfig {
+    /// Checks the planet and the initialization. The phases are checked by
+    /// [`PhaseConfig::validate`].
+    ///
+    /// # Errors
+    /// The function errors with an explanation of the first invalid parameter.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if let Some(PlanetConfig::Custom {
+            equatorial_radius,
+            polar_radius,
+            ..
+        }) = self.planet_model
+        {
+            if equatorial_radius <= 0. {
+                return Err("`equatorial_radius` must be positive");
+            }
+            if polar_radius <= 0. {
+                return Err("`polar_radius` must be positive");
+            }
+        }
+        if self.init.latitude.abs() > 90. {
+            return Err("`latitude` must be between -90° and 90°");
+        }
+        if self.init.altitude < MIN_ALTITUDE {
+            return Err("`altitude` must be at least -1524 m");
+        }
+
+        Ok(())
+    }
+}
+
 /// Configuration of the [`crate::phase::Phase`].
 /// The fields are `Option`s, as the values of the previous phase are used if
 /// they are not declared.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhaseConfig {
-    /// Initialization configuration.
-    pub init: Option<InitConfig>,
     /// Vehicle configuration.
     pub vehicle: Option<VehicleConfig>,
     /// Steering configuration.
     pub steering: Option<SteeringConfig>,
-    /// Planet configuration.
-    pub planet_model: Option<PlanetConfig>,
     /// Atmosphere configuration.
     pub atmosphere: Option<AtmosphereConfig>,
     /// Maximum allowed acceleration in m/s^2. `Some(None)` (`null` in the
@@ -190,29 +229,8 @@ impl PhaseConfig {
     /// # Errors
     /// The function errors with an explanation of the first invalid parameter.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if let Some(init) = &self.init {
-            if init.latitude.abs() > 90. {
-                return Err("`latitude` must be between -90° and 90°");
-            }
-            if init.altitude < MIN_ALTITUDE {
-                return Err("`altitude` must be at least -1524 m");
-            }
-        }
         if let Some(vehicle) = &self.vehicle {
             vehicle.validate()?;
-        }
-        if let Some(PlanetConfig::Custom {
-            equatorial_radius,
-            polar_radius,
-            ..
-        }) = self.planet_model
-        {
-            if equatorial_radius <= 0. {
-                return Err("`equatorial_radius` must be positive");
-            }
-            if polar_radius <= 0. {
-                return Err("`polar_radius` must be positive");
-            }
         }
         if self.max_acceleration.flatten().is_some_and(|max| max <= 0.) {
             return Err("`max_acceleration` must be positive, or `null` for no limit");
@@ -233,7 +251,7 @@ mod tests {
     fn deserialize_example() {
         let str = include_str!("../../utils/example.json");
 
-        serde_json::from_str::<Vec<PhaseConfig>>(str).unwrap();
+        serde_json::from_str::<SimulationConfig>(str).unwrap();
     }
 
     #[test]

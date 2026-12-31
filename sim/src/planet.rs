@@ -29,8 +29,8 @@ impl Default for Planet {
 }
 
 impl Planet {
-    /// Updates itself with the new configuration parameters.
-    pub fn update_with_config(config: &PlanetConfig) -> Self {
+    /// Create the planet from its configuration.
+    pub fn from_config(config: &PlanetConfig) -> Self {
         match config {
             PlanetConfig::Spherical => EARTH_SPHERICAL,
             PlanetConfig::Fisher1960 => EARTH_FISHER_1960,

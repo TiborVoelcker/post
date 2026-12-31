@@ -3,7 +3,7 @@
 //! the simulation between two events.
 //! At each event, the configuration parameters can be changed which are loaded
 //! by the [`Simulation`] struct.
-//! The configuration is stored in the [`PhaseConfig`].
+//! The configuration is stored in the [`SimulationConfig`].
 
 mod atmosphere;
 mod config;
@@ -20,16 +20,16 @@ mod vehicle;
 
 pub use error::{PhaseError, SimulationError};
 
-use config::PhaseConfig;
+use config::SimulationConfig;
 use phase::Phase;
 use state::State;
 use std::{error::Error, fs::File, io::BufReader, path::Path};
 
 /// Represents the simulation.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Simulation {
-    /// An array of each phase configuration.
-    config: Vec<PhaseConfig>,
+    /// The configuration of the simulation and its phases.
+    config: SimulationConfig,
 }
 
 impl Simulation {
@@ -38,33 +38,32 @@ impl Simulation {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
 
-        let config: Vec<PhaseConfig> = serde_json::from_reader(reader)?;
-        if config.is_empty() {
+        let config: SimulationConfig = serde_json::from_reader(reader)?;
+        if config.phases.is_empty() {
             return Err("The configuration must contain at least one phase.".into());
         }
 
         Ok(Self { config })
     }
 
-    /// Runs the simulation. It will create each phase from the previous phase
-    /// and its configuration with [`Phase::new`] and run it with
-    /// [`Phase::run`].
+    /// Runs the simulation. It starts with [`Phase::init`]. Then it will create
+    /// each phase from the previous phase and its configuration with
+    /// [`Phase::new`] and run it with [`Phase::run`].
     ///
     /// # Errors
-    /// The function errors if a phase could not be simulated.
+    /// The function errors if the simulation could not be initialized or a phase
+    /// could not be simulated.
     pub fn run(&self) -> Result<State, SimulationError> {
-        let mut prev_phase = None;
-        let mut phase = Phase::default();
-        for (i, config) in self.config.iter().enumerate() {
+        let mut phase =
+            Phase::init(&self.config).map_err(|reason| SimulationError { phase: 0, reason })?;
+        for (i, config) in self.config.phases.iter().enumerate() {
             println!("Starting Phase {}", i + 1);
             let to_simulation_error = |reason| SimulationError {
                 phase: i + 1,
                 reason,
             };
-            phase = Phase::new(prev_phase, config).map_err(to_simulation_error)?;
+            phase = Phase::new(&phase, config).map_err(to_simulation_error)?;
             phase.run().map_err(to_simulation_error)?;
-
-            prev_phase = Some(&phase);
         }
 
         Ok(phase.state)
@@ -85,7 +84,7 @@ mod tests {
 
         let str = include_str!("../../utils/example.json");
 
-        let config: Vec<PhaseConfig> = serde_json::from_str(str).unwrap();
+        let config: SimulationConfig = serde_json::from_str(str).unwrap();
 
         let sim = Simulation { config };
         let state = sim.run().unwrap();
