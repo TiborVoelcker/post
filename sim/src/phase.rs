@@ -372,14 +372,18 @@ impl Phase {
 
             // Masses at the beginning of the phase, according to [3, p. V-1] and
             // [4, p. 6.A.24.1 ff.].
-            let mut mass = phase.state.primary.mass - config.jettison_mass.unwrap_or(0.);
+            let mut mass = phase.state.primary.mass;
             let mut propellant_mass = phase.state.conditions.propellant_mass;
-            if config.jettison_propellant == Some(true) {
-                // It is negative if the engines burned more than available
-                mass -= propellant_mass.max(0.);
-                propellant_mass = 0.;
+            if let Some(config) = config.mass {
+                mass = config;
+            } else {
+                mass -= config.jettison_mass.unwrap_or(0.);
+                if config.jettison_propellant == Some(true) {
+                    // It is negative if the engines burned more than available
+                    mass -= propellant_mass.max(0.);
+                    propellant_mass = 0.;
+                }
             }
-            let mass = config.mass.unwrap_or(mass);
             let propellant_mass = config.propellant_mass.unwrap_or(propellant_mass);
             phase.state.primary.mass = mass;
             phase.vehicle.burnout_mass = mass - propellant_mass;
@@ -665,6 +669,22 @@ mod tests {
             phase.vehicle.burnout_mass - 1000.
         );
         assert_eq!(next_phase.state.conditions.propellant_mass, 0.);
+    }
+
+    #[test]
+    fn mass_overrides_jettison() {
+        let phase = first_phase();
+        let config = serde_json::from_str(
+            r#"{"vehicle": {"mass": 2e6, "jettison_mass": 1000, "jettison_propellant": true}}"#,
+        )
+        .unwrap();
+        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+
+        assert_eq!(next_phase.state.primary.mass, 2e6);
+        assert_relative_eq!(
+            next_phase.state.conditions.propellant_mass,
+            phase.state.conditions.propellant_mass
+        );
     }
 
     #[test]

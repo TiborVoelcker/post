@@ -80,7 +80,7 @@ pub struct VehicleConfig {
     /// inherited by the next phase, and ignored if `mass` is declared.
     pub jettison_mass: Option<f64>,
     /// Whether to also drop the propellant which is left from the previous phase.
-    /// It is not inherited by the next phase.
+    /// It is not inherited by the next phase, and ignored if `mass` is declared.
     pub jettison_propellant: Option<bool>,
     /// Reference area of the vehicle in m^2. Used for aerodynamic calculations.
     pub reference_area: Option<f64>,
