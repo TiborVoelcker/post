@@ -54,9 +54,10 @@ fn side_side_angle(a: f64, b: f64, alpha: f64) -> Option<f64> {
 /// calculate derived state variables.
 #[derive(Debug, Default, Clone)]
 pub struct Vehicle {
-    /// Mass of the vehicle without propellant in kg. It depends on the current
-    /// state, so it is set by [`crate::phase::Phase::new`].
-    pub structure_mass: f64,
+    /// Total mass in kg when the current stage has used up its propellant. This
+    /// includes the later stages. It depends on the current state, so it is set
+    /// by [`crate::phase::Phase::new`].
+    pub burnout_mass: f64,
     /// Reference area of the vehicle in m^2. Used for aerodynamic calculations.
     reference_area: f64,
     /// Table used to calculate the drag coefficients.
