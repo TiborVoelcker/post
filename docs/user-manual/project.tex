@@ -525,19 +525,21 @@ polynomial of the form \[
 phase. For later phases, it is initialized as the last Euler angle of
 the previous phase. This is done to avoid jumps in the orientation.
 
-The variable \(y\) is one of the simulation variables below which are available for
-steering.
+The variable \(y\) is any of the simulation variables below.
 
 \paragraph{Simulation Variables}
 
-Not every simulation variable is available everywhere, as they are calculated one after
-another: The steering determines the attitude of the vehicle, which is then used by the
-tables of the aerodynamic coefficients to calculate the forces and the acceleration. A
-configuration which uses a variable before it is calculated is rejected with an error. The
-original program allows any variable.
+The simulation variables are calculated in the order of the three groups below. The steering
+calculates the attitude, and the tables are used to calculate the forces.
+
+For steering, the attitude and the forces are the values of the last time step. This delay
+gets smaller with a smaller step size.
+
+Tables cannot use the forces, which is rejected with an error. This is stricter than the
+original program, which allows any variable.
 
 \begin{longtable}{l l}
-  \multicolumn{2}{l}{\textbf{Available for steering, tables and end criteria}}     \\*
+  \multicolumn{2}{l}{\textbf{Flight conditions}}                                   \\*
   \json{"time"}                         & Simulation time                          \\
   \json{"time_since_event"}             & Time since the last event                \\
   \json{"position1"}                    & Inertial position                        \\
@@ -573,13 +575,13 @@ original program allows any variable.
   \json{"mach_number"}                  & Vehicle mach number                      \\
   \json{"dynamic_pressure"}             & Dynamic pressure                         \\
                                         &                                          \\
-  \multicolumn{2}{l}{\textbf{Available for tables and end criteria}}               \\*
+  \multicolumn{2}{l}{\textbf{Attitude}}                                            \\*
   \json{"alpha"}                        & Angle of attack                          \\
   \json{"euler_angles_roll"}            & Roll angle with respect to launch frame  \\
   \json{"euler_angles_yaw"}             & Yaw angle with respect to launch frame   \\
   \json{"euler_angles_pitch"}           & Pitch angle with respect to launch frame \\
                                         &                                          \\
-  \multicolumn{2}{l}{\textbf{Available for end criteria}}                          \\*
+  \multicolumn{2}{l}{\textbf{Forces}}                                              \\*
   \json{"acceleration1"}                & Inertial acceleration                    \\
   \json{"acceleration2"}                &                                          \\
   \json{"acceleration3"}                &                                          \\
@@ -615,7 +617,7 @@ Aerodynamic coefficients are input as tables, which can have any number of dimen
 \end{lstlisting}
 
 Each entry in \json{"vars"} is one dimension. It consists of a simulation variable (defined
-above, if available for tables) and its values, which need to be in ascending order.
+above, except for the forces) and its values, which need to be in ascending order.
 
 The arrays in \json{"data"} are nested once per variable: A 1D table uses an array, a 2D table an
 array of arrays, and so on. The outermost array belongs to the first variable. For example, this

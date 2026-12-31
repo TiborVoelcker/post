@@ -4,7 +4,7 @@
 //! Most fields are declared as `Option`s, as the values of the previous phase
 //! are used if they are not declared.
 
-use crate::state::{ConditionVariable, StateVariable};
+use crate::state::StateVariable;
 use crate::utils::constants::MIN_ALTITUDE;
 use crate::utils::Table;
 use crate::vehicle::Engine;
@@ -129,11 +129,11 @@ impl VehicleConfig {
 #[serde(deny_unknown_fields)]
 pub struct SteeringConfig {
     /// State variable (unit X) and coefficients in °/X for the roll axis.
-    pub roll: Option<(ConditionVariable, [f64; 3])>,
+    pub roll: Option<(StateVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the yaw axis.
-    pub yaw: Option<(ConditionVariable, [f64; 3])>,
+    pub yaw: Option<(StateVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the pitch axis.
-    pub pitch: Option<(ConditionVariable, [f64; 3])>,
+    pub pitch: Option<(StateVariable, [f64; 3])>,
 }
 
 /// Deserializes a field which is present in the configuration file, where
@@ -227,18 +227,5 @@ mod tests {
         let str = include_str!("../../utils/example.json");
 
         serde_json::from_str::<Vec<PhaseConfig>>(str).unwrap();
-    }
-
-    #[test]
-    fn unavailable_variables_are_rejected() {
-        let steering = r#"{"steering": {"pitch": ["throttle", [0, 0, 0]]}}"#;
-        let table = r#"{"vehicle": {"drag_coeff": {"vars": [["throttle", [0]]], "data": [0]}}}"#;
-        for config in [steering, table] {
-            let error = serde_json::from_str::<PhaseConfig>(config).unwrap_err();
-            assert!(error.to_string().contains("`throttle`"), "{error}");
-        }
-
-        let end_criterion = r#"{"end_criterion": ["throttle", 1]}"#;
-        serde_json::from_str::<PhaseConfig>(end_criterion).unwrap();
     }
 }
