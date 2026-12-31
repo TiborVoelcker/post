@@ -43,6 +43,8 @@ pub enum ConditionVariable {
     Velocity3,
     /// Total inertial velocity
     VelocityNorm,
+    /// Inertial flight path angle
+    FlightPathAngle,
     /// Earth-relative velocity (X)
     VelocityPlanet1,
     /// Earth-relative velocity (Y)
@@ -51,6 +53,8 @@ pub enum ConditionVariable {
     VelocityPlanet3,
     /// Total earth-relative velocity
     VelocityPlanetNorm,
+    /// Earth-relative flight path angle
+    FlightPathAnglePlanet,
     /// Atmosphere-relative velocity (X)
     VelocityAtmosphere1,
     /// Atmosphere-relative velocity (Y)
@@ -59,6 +63,8 @@ pub enum ConditionVariable {
     VelocityAtmosphere3,
     /// Total atmosphere-relative velocity
     VelocityAtmosphereNorm,
+    /// Atmosphere-relative flight path angle
+    FlightPathAngleAtmosphere,
     /// Acceleration due to gravity (X)
     GravityAcceleration1,
     /// Acceleration due to gravity (Y)
@@ -102,14 +108,17 @@ impl ConditionVariable {
             Self::Velocity2 => primary.velocity[1],
             Self::Velocity3 => primary.velocity[2],
             Self::VelocityNorm => primary.velocity.norm(),
+            Self::FlightPathAngle => conditions.flight_path_angle,
             Self::VelocityPlanet1 => conditions.velocity_planet[0],
             Self::VelocityPlanet2 => conditions.velocity_planet[1],
             Self::VelocityPlanet3 => conditions.velocity_planet[2],
             Self::VelocityPlanetNorm => conditions.velocity_planet.norm(),
+            Self::FlightPathAnglePlanet => conditions.flight_path_angle_planet,
             Self::VelocityAtmosphere1 => conditions.velocity_atmosphere[0],
             Self::VelocityAtmosphere2 => conditions.velocity_atmosphere[1],
             Self::VelocityAtmosphere3 => conditions.velocity_atmosphere[2],
             Self::VelocityAtmosphereNorm => conditions.velocity_atmosphere.norm(),
+            Self::FlightPathAngleAtmosphere => conditions.flight_path_angle_atmosphere,
             Self::GravityAcceleration1 => conditions.gravity_acceleration[0],
             Self::GravityAcceleration2 => conditions.gravity_acceleration[1],
             Self::GravityAcceleration3 => conditions.gravity_acceleration[2],
