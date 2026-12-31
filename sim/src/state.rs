@@ -232,10 +232,7 @@ impl StateVariable {
     pub fn is_available_for_tables(&self) -> bool {
         !matches!(
             self,
-            Self::PositionPlanet1
-                | Self::PositionPlanet2
-                | Self::PositionPlanet3
-                | Self::Acceleration1
+            Self::Acceleration1
                 | Self::Acceleration2
                 | Self::Acceleration3
                 | Self::AccelerationNorm

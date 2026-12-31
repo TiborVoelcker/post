@@ -529,14 +529,14 @@ The variable \(y\) is any of the simulation variables below.
 
 \paragraph{Simulation Variables}
 
-The simulation variables are calculated in the order of the groups below. The steering
+The simulation variables are calculated in the order of the three groups below. The steering
 calculates the attitude, and the tables are used to calculate the forces.
 
-For steering, all groups except the flight conditions are the values of the last time step.
-This delay gets smaller with a smaller step size.
+For steering, the attitude and the forces are the values of the last time step. This delay
+gets smaller with a smaller step size.
 
-Tables can only use the flight conditions and the attitude. Other variables are rejected with
-an error. This is stricter than the original program, which allows any variable.
+Tables cannot use the forces, which is rejected with an error. This is stricter than the
+original program, which allows any variable.
 
 \begin{longtable}{l l}
   \multicolumn{2}{l}{\textbf{Flight conditions}}                                   \\*
@@ -546,6 +546,9 @@ an error. This is stricter than the original program, which allows any variable.
   \json{"position2"}                    &                                          \\
   \json{"position3"}                    &                                          \\
   \json{"position_norm"}                & Distance from earth center               \\
+  \json{"position_planet1"}             & Earth-relative position                  \\
+  \json{"position_planet2"}             &                                          \\
+  \json{"position_planet3"}             &                                          \\
   \json{"altitude"}                     & Height above surface                     \\
   \json{"altitude_geopotential"}        & Used for the atmospheric model\footnote{Calculated with \(\frac{R_Ah}{R_A+h}\).} \\
   \json{"velocity1"}                    & Inertial velocity                        \\
@@ -597,11 +600,6 @@ an error. This is stricter than the original program, which allows any variable.
   \json{"vehicle_acceleration_body_norm"} & Total sensed acceleration               \\
   \json{"massflow"}                     & Propellant mass flow                     \\
   \json{"throttle"}                     & Throttle setting                         \\
-                                        &                                          \\
-  \multicolumn{2}{l}{\textbf{Auxiliary variables}}                                 \\*
-  \json{"position_planet1"}             & Earth-relative position                  \\
-  \json{"position_planet2"}             &                                          \\
-  \json{"position_planet3"}             &                                          \\
 \end{longtable}
 
 \paragraph{Aerodynamic coefficients}
@@ -618,8 +616,8 @@ Aerodynamic coefficients are input as tables, which can have any number of dimen
  }
 \end{lstlisting}
 
-Each entry in \json{"vars"} is one dimension. It consists of a flight condition or an
-attitude variable (defined above) and its values, which need to be in ascending order.
+Each entry in \json{"vars"} is one dimension. It consists of a simulation variable (defined
+above, except for the forces) and its values, which need to be in ascending order.
 
 The arrays in \json{"data"} are nested once per variable: A 1D table uses an array, a 2D table an
 array of arrays, and so on. The outermost array belongs to the first variable. For example, this
