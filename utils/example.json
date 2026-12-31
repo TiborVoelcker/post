@@ -12,8 +12,8 @@
             "altitude": 0
         },
         "vehicle": {
-            "mass": 1.82946554e6,
-            "propellant_mass": 1.02012924e6,
+            "mass": 1.82946566e6,
+            "propellant_mass": 1.02012931e6,
             "reference_area": 4.1806368e2,
             "drag_coeff": {
                 "vars": [
@@ -91,8 +91,8 @@
     },
     {
         "vehicle": {
-            "jettison_mass": 3.01638926e5,
-            "propellant_mass": 3.66956227e5,
+            "jettison_mass": 3.01638946e5,
+            "propellant_mass": 3.66956252e5,
             "reference_area": 4.49650714e2,
             "drag_coeff": {
                 "vars": [
