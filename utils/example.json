@@ -9,10 +9,10 @@
             "latitude": 28.5,
             "longitude": 279.4,
             "azimuth": 90,
-            "altitude": 0
+            "altitude": 0,
+            "mass": 1.82946566e6
         },
         "vehicle": {
-            "structure_mass": 8.09336355e5,
             "propellant_mass": 1.02012931e6,
             "reference_area": 4.1806368e2,
             "drag_coeff": {
@@ -91,7 +91,7 @@
     },
     {
         "vehicle": {
-            "structure_mass": 1.40741158e5,
+            "jettison_mass": 3.01638946e5,
             "propellant_mass": 3.66956252e5,
             "reference_area": 4.49650714e2,
             "drag_coeff": {

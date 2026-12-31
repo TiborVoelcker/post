@@ -56,7 +56,7 @@ examples for configuration parameters:
   \item Planet model
   \item Wind strength / direction
   \item Launch latitude
-  \item Vehicle structure mass
+  \item Jettisoned mass
   \item Vehicle pitch rate
   \item Simulation step size
   \item etc.
@@ -432,11 +432,13 @@ inherit from:
        "latitude": 0, // in $\text{°}$
        "longitude": 0, // in $\text{°}$
        "azimuth": 0, // in $\text{°}$
-       "altitude": 0 // in m
+       "altitude": 0, // in m
+       "mass": 0 // in kg
      },
      "vehicle": {
-       "structure_mass": 0, // in kg
        "propellant_mass": 0, // in kg
+       "jettison_mass": 0, // in kg
+       "jettison_propellant": false,
        "reference_area": 0, // in m^2
        "drag_coeff": {"vars": [["time", []]], "data": []},
        "lift_coeff": {"vars": [["time", []]], "data": []},
@@ -474,12 +476,26 @@ The simulation is aborted with an error if a parameter is invalid:
 \begin{itemize}
   \item The step size, the maximum acceleration, the total mass of the vehicle, the specific
         impulse of each engine and the radii of a custom planet must be positive.
-  \item The structure mass, propellant mass, reference area, vacuum thrust and exit area must
+  \item The propellant mass, jettison mass, reference area, vacuum thrust and exit area must
         not be negative.
+  \item The propellant mass must not be larger than the total mass of the vehicle.
   \item The latitude must be between -90° and 90°, and the initial altitude at least -1524 m.
 \end{itemize}
 
-Overwriting the propellant mass will also reset the consumed propellant.
+The masses describe the vehicle at the beginning of the phase in which they are specified:
+
+\begin{itemize}
+  \item \json{"mass"} is the total mass at launch, including the propellant.
+  \item \json{"propellant_mass"} is the propellant which is available to the current stage. It is
+        part of the total mass, so setting it does not make the vehicle heavier.
+  \item \json{"jettison_mass"} is dropped at the beginning of the phase.
+  \item Use \json{"jettison_propellant"} to additionally drop the remaining propellant of the
+        previous phase.
+\end{itemize}
+
+If they are not specified, the vehicle keeps the total mass and the remaining propellant from the
+end of the previous phase. \json{"jettison_mass"} and \json{"jettison_propellant"} are not inherited
+by the next phase.
 
 Setting a parameter to \json{null} is the same as not specifying it, so it will not be overwritten.
 The only exception is \json{"max_acceleration"}, where \json{null} switches the limit off.

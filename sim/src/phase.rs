@@ -92,7 +92,7 @@ impl Phase {
         let density = self.atmosphere.density(altitude_geopotential);
 
         FlightConditions {
-            propellant_mass: primary.mass - self.vehicle.structure_mass,
+            propellant_mass: primary.mass - self.vehicle.burnout_mass,
             position_planet: inertial_to_planet.transform_vector(&primary.position),
             velocity_planet,
             flight_path_angle: Planet::flight_path_angle(primary.position, primary.velocity),
@@ -364,20 +364,28 @@ impl Phase {
         if let Some(config) = &config.planet_model {
             phase.planet = Planet::update_with_config(config);
         }
+        if prev_phase.is_none() {
+            let config = config.init.as_ref().ok_or(PhaseError::MissingInit)?;
+            phase.init(config);
+        }
         if let Some(config) = &config.atmosphere {
             phase.atmosphere.update_with_config(config);
         }
         if let Some(config) = &config.vehicle {
             phase.vehicle.update_with_config(config);
 
-            // If structure mass changed, we need to update the state
-            if let Some(config) = config.structure_mass {
-                phase.state.primary.mass = phase.state.conditions.propellant_mass + config;
+            // Masses at the beginning of the phase, according to [3, p. V-1] and
+            // [4, p. 6.A.24.1 ff.].
+            let mut mass = phase.state.primary.mass - config.jettison_mass.unwrap_or(0.);
+            let mut propellant_mass = phase.state.conditions.propellant_mass;
+            if config.jettison_propellant == Some(true) {
+                // It is negative if the engines burned more than available
+                mass -= propellant_mass.max(0.);
+                propellant_mass = 0.;
             }
-            // If initial propellant mass changed, we need to update the state
-            if let Some(config) = config.propellant_mass {
-                phase.state.primary.mass = phase.vehicle.structure_mass + config;
-            }
+            let propellant_mass = config.propellant_mass.unwrap_or(propellant_mass);
+            phase.state.primary.mass = mass;
+            phase.vehicle.burnout_mass = mass - propellant_mass;
         }
         if let Some(config) = config.max_acceleration {
             phase.max_acceleration = config;
@@ -398,14 +406,15 @@ impl Phase {
             phase.end_criterion = config;
         }
 
-        if prev_phase.is_none() {
-            let config = config.init.as_ref().ok_or(PhaseError::MissingInit)?;
-            phase.init(config);
-        }
-
         if phase.state.primary.mass <= 0. {
             return Err(PhaseError::InvalidConfig(
-                "the sum of `structure_mass` and `propellant_mass` must be positive",
+                "the vehicle must have a positive mass. Check `mass` and `jettison_mass`",
+            ));
+        }
+        if phase.vehicle.burnout_mass < 0. {
+            return Err(PhaseError::InvalidConfig(
+                "the vehicle must not have more propellant than mass. \
+                Check `mass`, `jettison_mass` and `propellant_mass`",
             ));
         }
 
@@ -430,7 +439,7 @@ impl Phase {
     /// Initialize the phase.
     ///
     /// Only the first phase will be initialized. The function initializes the
-    /// launch frame and sets the state position and velocity.
+    /// launch frame and sets the state position, velocity and mass.
     pub fn init(&mut self, config: &InitConfig) -> &mut Self {
         let (lat, long, az) = (
             config.latitude.to_radians(),
@@ -460,6 +469,10 @@ impl Phase {
             .planet
             .velocity_planet(self.state.primary.position, Vector3::zeros());
 
+        // The vehicle has no propellant, unless its configuration declares it
+        self.state.primary.mass = config.mass;
+        self.vehicle.burnout_mass = config.mass;
+
         self
     }
 }
@@ -483,6 +496,7 @@ mod tests {
             longitude: 279.4,
             azimuth: 90.,
             altitude: 5000.,
+            mass: 1.,
         });
         let position = phase.state.primary.position;
 
@@ -565,6 +579,7 @@ mod tests {
         phase.state.primary.mass = DATA_POINTS[2].mass;
         phase.state.primary.position = DATA_POINTS[2].position;
         phase.state.primary.velocity = DATA_POINTS[2].velocity;
+        phase.vehicle.burnout_mass = DATA_POINTS[2].mass - DATA_POINTS[2].propellant_mass;
         phase.state.attitude.euler_angles =
             [0., 0., DATA_POINTS[2].steering_coeffs[0].to_radians()];
         phase.steering.update_with_config(&SteeringConfig {
@@ -621,6 +636,38 @@ mod tests {
 
         assert_relative_eq!(phase.state.conditions.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.primary.time > 15.);
+    }
+
+    #[test]
+    fn jettison_keeps_propellant() {
+        let phase = first_phase();
+        let config = serde_json::from_str(r#"{"vehicle": {"jettison_mass": 1000}}"#).unwrap();
+        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+
+        assert_relative_eq!(
+            next_phase.state.primary.mass,
+            phase.state.primary.mass - 1000.
+        );
+        assert_relative_eq!(
+            next_phase.state.conditions.propellant_mass,
+            phase.state.conditions.propellant_mass
+        );
+    }
+
+    #[test]
+    fn jettison_drops_leftover_propellant() {
+        let phase = first_phase();
+        let config = serde_json::from_str(
+            r#"{"vehicle": {"jettison_mass": 1000, "jettison_propellant": true}}"#,
+        )
+        .unwrap();
+        let next_phase = Phase::new(Some(&phase), &config).unwrap();
+
+        assert_relative_eq!(
+            next_phase.state.primary.mass,
+            phase.vehicle.burnout_mass - 1000.
+        );
+        assert_eq!(next_phase.state.conditions.propellant_mass, 0.);
     }
 
     #[test]
