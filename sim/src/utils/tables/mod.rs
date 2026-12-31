@@ -98,8 +98,8 @@ mod init {
                 TableInitError::UnavailableVariable => {
                     write!(
                         f,
-                        "Tables cannot use the forces, the acceleration, the throttle or the \
-                        massflow, as they are calculated afterwards"
+                        "Tables can only use the flight conditions and the attitude, as the other \
+                        variables are calculated afterwards"
                     )
                 }
                 TableInitError::InvalidLength => {

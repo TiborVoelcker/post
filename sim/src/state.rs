@@ -9,7 +9,7 @@ use serde::Deserialize;
 ///
 /// For each calculation, the values of the last time step are overwritten one
 /// after another (see [`crate::phase::Phase`]).
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct State {
     /// Current simulation time in sec.
     pub time: f64,
@@ -232,7 +232,10 @@ impl StateVariable {
     pub fn is_available_for_tables(&self) -> bool {
         !matches!(
             self,
-            Self::Acceleration1
+            Self::PositionPlanet1
+                | Self::PositionPlanet2
+                | Self::PositionPlanet3
+                | Self::Acceleration1
                 | Self::Acceleration2
                 | Self::Acceleration3
                 | Self::AccelerationNorm

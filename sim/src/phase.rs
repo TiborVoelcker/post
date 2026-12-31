@@ -69,8 +69,6 @@ impl Phase {
         // Faulty order will not raise warnings, but use values of the last time step!
 
         // Additional primary state values
-        let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
-        state.position_planet = inertial_to_planet.transform_vector(&state.position);
         state.velocity_planet = self.planet.velocity_planet(state.position, state.velocity);
         state.altitude = self.planet.altitude(state.position);
         state.altitude_geopotential = self.planet.geopotential_altitude(state.position);
@@ -114,6 +112,15 @@ impl Phase {
             .transpose()
             .transform_vector(&state.vehicle_acceleration_body)
             + state.gravity_acceleration;
+
+        self.auxiliary(state)
+    }
+
+    /// Calculates the auxiliary variables. The equations of motion do not depend
+    /// on them, so they are calculated last and can use every other variable.
+    fn auxiliary(&self, mut state: State) -> State {
+        let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
+        state.position_planet = inertial_to_planet.transform_vector(&state.position);
 
         state
     }
@@ -575,6 +582,22 @@ mod tests {
             Phase::new(Some(&phase), &config).unwrap().max_acceleration,
             None
         );
+    }
+
+    /// The steering of the example only uses the time, so nothing should depend on
+    /// the last time step. If this fails, a variable is used before it is
+    /// calculated.
+    #[test]
+    fn only_steering_uses_last_time_step() {
+        let mut phase = first_phase();
+        phase.max_acceleration = Some(10.);
+        phase.run().unwrap();
+
+        let state = phase.state.clone();
+        let time = vector![state.time, state.time_since_event];
+        let empty_state = State::default().with_primary_vec(time, state.to_primary_vec());
+
+        assert_eq!(phase.system(empty_state), phase.system(state));
     }
 
     #[test]
