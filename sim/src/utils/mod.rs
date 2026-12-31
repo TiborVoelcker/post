@@ -6,4 +6,4 @@ mod one_time_warning;
 mod tables;
 
 pub use one_time_warning::OneTimeWarning;
-pub use tables::Table;
+pub use tables::{Interpolator, Table, TableData, TableInitError};

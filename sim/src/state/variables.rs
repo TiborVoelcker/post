@@ -91,7 +91,7 @@ pub enum ConditionVariable {
 
 impl ConditionVariable {
     /// Retrieves the value of the variable.
-    pub fn get_value(&self, primary: &PrimaryState, conditions: &FlightConditions) -> f64 {
+    pub(crate) fn get_value(&self, primary: &PrimaryState, conditions: &FlightConditions) -> f64 {
         match self {
             Self::Time => primary.time,
             Self::TimeSinceEvent => primary.time_since_event,
@@ -150,7 +150,7 @@ pub enum AttitudeVariable {
 
 impl AttitudeVariable {
     /// Retrieves the value of the variable.
-    pub fn get_value(&self, attitude: &Attitude) -> f64 {
+    pub(crate) fn get_value(&self, attitude: &Attitude) -> f64 {
         match self {
             Self::Alpha => attitude.alpha,
             Self::EulerAnglesRoll => attitude.euler_angles[0],
@@ -204,7 +204,7 @@ pub enum DynamicsVariable {
 
 impl DynamicsVariable {
     /// Retrieves the value of the variable.
-    pub fn get_value(&self, dynamics: &Dynamics) -> f64 {
+    pub(crate) fn get_value(&self, dynamics: &Dynamics) -> f64 {
         match self {
             Self::Acceleration1 => dynamics.acceleration[0],
             Self::Acceleration2 => dynamics.acceleration[1],
@@ -238,7 +238,7 @@ pub enum TableVariable {
 
 impl TableVariable {
     /// Retrieves the value of the variable.
-    pub fn get_value(
+    pub(crate) fn get_value(
         &self,
         primary: &PrimaryState,
         conditions: &FlightConditions,
@@ -252,6 +252,9 @@ impl TableVariable {
 }
 
 /// Any variable of the [`State`].
+///
+/// It can be created from its name in the configuration file, e.g. with
+/// `StateVariable::try_from("altitude".to_string())`.
 #[derive(Debug, Copy, Clone, Deserialize, PartialEq)]
 #[serde(try_from = "String")]
 pub enum StateVariable {

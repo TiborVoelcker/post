@@ -48,7 +48,7 @@ pub struct Phase {
     /// The variable and its target value to end the current phase.
     end_criterion: (StateVariable, f64),
     /// Whether the current phase has ended.
-    pub ended: bool,
+    ended: bool,
     /// Warning that the maximum acceleration is exceeded.
     acceleration_warning: OneTimeWarning,
 }
@@ -249,7 +249,7 @@ impl Phase {
     /// target is reached, the phase has ended. Otherwise, it is aborted if the
     /// maximum simulation time has passed. It is always aborted if
     /// [`Phase::check_limits`] fails.
-    pub fn step(&mut self) -> Result<(), PhaseError> {
+    fn step(&mut self) -> Result<(), PhaseError> {
         // Did the phase start being on target?
         if self.target_is_reached(&self.state) {
             self.ended = true;
@@ -294,21 +294,14 @@ impl Phase {
     /// Runs the Phase.
     ///
     /// This function repeatedly runs [`Phase::step`] until the phase has ended.
-    /// Also, it will write the current time step to output, and warn if the
-    /// acceleration limit is exceeded.
-    pub fn run(&mut self) -> Result<(), PhaseError> {
+    /// Also, it will call `on_step` with the state after each time step, and warn
+    /// if the acceleration limit is exceeded.
+    pub fn run(&mut self, mut on_step: impl FnMut(&State)) -> Result<(), PhaseError> {
         self.warn_if_acceleration_exceeded();
         while !self.ended {
             self.step()?;
             self.warn_if_acceleration_exceeded();
-            println!(
-                "Time: {:.0}\nPosition: {:.0}\nVelocity: {:.0}\nAltitude: {:.0}\nProp mass: {:.0}\n",
-                self.state.primary.time,
-                self.state.conditions.position_planet,
-                self.state.primary.velocity,
-                self.state.conditions.altitude,
-                self.state.conditions.propellant_mass
-            );
+            on_step(&self.state);
         }
 
         Ok(())
@@ -442,7 +435,7 @@ impl Phase {
     ///
     /// Only the first phase will be initialized. The function initializes the
     /// launch frame and sets the state position and velocity.
-    pub fn init(&mut self, config: &InitConfig) -> &mut Self {
+    fn init(&mut self, config: &InitConfig) -> &mut Self {
         let (lat, long, az) = (
             config.latitude.to_radians(),
             config.longitude.to_radians(),
@@ -531,7 +524,7 @@ mod tests {
             max_relative = 0.001
         );
 
-        phase.run().unwrap();
+        phase.run(|_| ()).unwrap();
 
         assert_eq!(phase.state.primary.time, DATA_POINTS[1].time);
         assert_relative_eq!(
@@ -589,7 +582,7 @@ mod tests {
         });
         phase.reset();
 
-        phase.run().unwrap();
+        phase.run(|_| ()).unwrap();
 
         assert_relative_eq!(
             phase.state.primary.time_since_event,
@@ -624,12 +617,12 @@ mod tests {
     #[test]
     fn ends_when_falling_back_to_target() {
         let mut phase = first_phase();
-        phase.run().unwrap();
+        phase.run(|_| ()).unwrap();
 
         phase.vehicle = Vehicle::default(); // without engines
         phase.end_criterion = (StateVariable::Condition(ConditionVariable::Altitude), 100.);
         phase.reset();
-        phase.run().unwrap();
+        phase.run(|_| ()).unwrap();
 
         assert_relative_eq!(phase.state.conditions.altitude, 100., max_relative = 1e-5);
         assert!(phase.state.primary.time > 15.);
@@ -686,7 +679,7 @@ mod tests {
         phase.max_time = 10.;
 
         let error = PhaseError::MaxTimeReached { max_time: 10. };
-        assert_eq!(phase.run(), Err(error));
+        assert_eq!(phase.run(|_| ()), Err(error));
     }
 
     #[test]
@@ -695,7 +688,7 @@ mod tests {
         phase.vehicle = Vehicle::default(); // without engines
         phase.end_criterion = (StateVariable::Condition(ConditionVariable::Time), 1000.);
 
-        let result = phase.run();
+        let result = phase.run(|_| ());
         assert!(matches!(result, Err(PhaseError::BelowMinAltitude { .. })));
     }
 
@@ -708,7 +701,7 @@ mod tests {
             30_000.,
         );
 
-        assert_eq!(phase.run(), Err(PhaseError::NoMass));
+        assert_eq!(phase.run(|_| ()), Err(PhaseError::NoMass));
     }
 
     #[test]
@@ -717,7 +710,7 @@ mod tests {
         phase.max_altitude = 100.;
 
         let error = PhaseError::AboveMaxAltitude { max_altitude: 100. };
-        assert_eq!(phase.run(), Err(error));
+        assert_eq!(phase.run(|_| ()), Err(error));
     }
 
     #[test]
@@ -725,6 +718,6 @@ mod tests {
         let mut phase = first_phase();
         phase.state.primary.velocity.x = f64::NAN;
 
-        assert_eq!(phase.run(), Err(PhaseError::Diverged));
+        assert_eq!(phase.run(|_| ()), Err(PhaseError::Diverged));
     }
 }
