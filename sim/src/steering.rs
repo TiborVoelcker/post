@@ -1,6 +1,7 @@
 //! Defines the [`Steering`] struct which handles the vehicle's orientation.
 
-use crate::{config::SteeringConfig, state::StateVariable, State};
+use crate::config::SteeringConfig;
+use crate::state::{ConditionVariable, FlightConditions};
 
 /// Handles the vehicle orientation for each axis.
 ///
@@ -10,11 +11,11 @@ use crate::{config::SteeringConfig, state::StateVariable, State};
 #[derive(Debug, Default, Clone)]
 pub struct Steering {
     /// State variable (unit X) and coefficients in °/X for the roll axis.
-    roll: (StateVariable, [f64; 4]),
+    roll: (ConditionVariable, [f64; 4]),
     /// State variable (unit X) and coefficients in °/X for the yaw axis.
-    yaw: (StateVariable, [f64; 4]),
+    yaw: (ConditionVariable, [f64; 4]),
     /// State variable (unit X) and coefficients in °/X for the pitch axis.
-    pitch: (StateVariable, [f64; 4]),
+    pitch: (ConditionVariable, [f64; 4]),
 }
 
 impl Steering {
@@ -63,11 +64,11 @@ impl Steering {
     /// Calculates the euler angles in rad in the order: Roll, Yaw, Pitch.
     ///
     /// Calls [`Steering::calc_coeff`] for each axis.
-    pub fn euler_angles(&self, state: &State) -> [f64; 3] {
+    pub fn euler_angles(&self, conditions: &FlightConditions) -> [f64; 3] {
         [
-            Self::calc_coeff(self.roll.0.get_value(state), self.roll.1).to_radians(),
-            Self::calc_coeff(self.yaw.0.get_value(state), self.yaw.1).to_radians(),
-            Self::calc_coeff(self.pitch.0.get_value(state), self.pitch.1).to_radians(),
+            Self::calc_coeff(self.roll.0.get_value(conditions), self.roll.1).to_radians(),
+            Self::calc_coeff(self.yaw.0.get_value(conditions), self.yaw.1).to_radians(),
+            Self::calc_coeff(self.pitch.0.get_value(conditions), self.pitch.1).to_radians(),
         ]
     }
 }
@@ -79,6 +80,7 @@ mod tests {
 
     use super::*;
     use crate::example_data::DATA_POINTS;
+    use crate::state::PrimaryState;
 
     #[test]
     fn test_steering() {
@@ -95,19 +97,21 @@ mod tests {
                 roll: None,
                 yaw: None,
                 pitch: Some((
-                    StateVariable::TimeSinceEvent,
+                    ConditionVariable::TimeSinceEvent,
                     [data_point.steering_coeffs[1], 0., 0.],
                 )),
             });
 
-            let state = State {
-                time_since_event: data_point.time_since_event,
-                euler_angles: data_point.euler_angles,
+            let conditions = FlightConditions {
+                primary: PrimaryState {
+                    time_since_event: data_point.time_since_event,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
 
-            let output_euler = Vector3::from_column_slice(&steer.euler_angles(&state));
-            let target_euler = Vector3::from_column_slice(&state.euler_angles);
+            let output_euler = Vector3::from_column_slice(&steer.euler_angles(&conditions));
+            let target_euler = Vector3::from_column_slice(&data_point.euler_angles);
 
             assert_relative_eq!(output_euler, target_euler, max_relative = TOLERANCE);
 

@@ -4,7 +4,7 @@
 //! Most fields are declared as `Option`s, as the values of the previous phase
 //! are used if they are not declared.
 
-use crate::state::{StateVariable, VariableGroup};
+use crate::state::{ConditionVariable, StateVariable};
 use crate::utils::constants::MIN_ALTITUDE;
 use crate::utils::Table;
 use crate::vehicle::Engine;
@@ -129,27 +129,11 @@ impl VehicleConfig {
 #[serde(deny_unknown_fields)]
 pub struct SteeringConfig {
     /// State variable (unit X) and coefficients in °/X for the roll axis.
-    pub roll: Option<(StateVariable, [f64; 3])>,
+    pub roll: Option<(ConditionVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the yaw axis.
-    pub yaw: Option<(StateVariable, [f64; 3])>,
+    pub yaw: Option<(ConditionVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the pitch axis.
-    pub pitch: Option<(StateVariable, [f64; 3])>,
-}
-
-impl SteeringConfig {
-    /// See [`PhaseConfig::validate`].
-    fn validate(&self) -> Result<(), &'static str> {
-        for (variable, _) in [self.roll, self.yaw, self.pitch].iter().flatten() {
-            if variable.group() != VariableGroup::FlightConditions {
-                return Err(
-                    "`steering` can only use the flight conditions, as the attitude and \
-                            the forces are calculated afterwards",
-                );
-            }
-        }
-
-        Ok(())
-    }
+    pub pitch: Option<(ConditionVariable, [f64; 3])>,
 }
 
 /// Deserializes a field which is present in the configuration file, where
@@ -210,9 +194,6 @@ impl PhaseConfig {
         if let Some(vehicle) = &self.vehicle {
             vehicle.validate()?;
         }
-        if let Some(steering) = &self.steering {
-            steering.validate()?;
-        }
         if let Some(PlanetConfig::Custom {
             equatorial_radius,
             polar_radius,
@@ -249,13 +230,11 @@ mod tests {
     }
 
     #[test]
-    fn steering_rejects_attitude() {
-        let config = SteeringConfig {
-            roll: None,
-            yaw: None,
-            pitch: Some((StateVariable::Alpha, [1., 0., 0.])),
-        };
+    fn variables_must_be_calculated_before() {
+        let steering = r#"{"steering": {"pitch": ["alpha", [1, 0, 0]]}}"#;
+        serde_json::from_str::<PhaseConfig>(steering).unwrap_err();
 
-        config.validate().unwrap_err();
+        let table = r#"{"vehicle": {"drag_coeff": {"vars": [["throttle", [0]]], "data": [0]}}}"#;
+        serde_json::from_str::<PhaseConfig>(table).unwrap_err();
     }
 }
