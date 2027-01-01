@@ -4,7 +4,7 @@
 //! Most fields are declared as `Option`s, as the values of the previous phase
 //! are used if they are not declared.
 
-use crate::state::StateVariable;
+use crate::state::{StateVariable, SteeringVariable};
 use crate::utils::constants::MIN_ALTITUDE;
 use crate::utils::Table;
 use crate::vehicle::Engine;
@@ -129,11 +129,11 @@ impl VehicleConfig {
 #[serde(deny_unknown_fields)]
 pub struct SteeringConfig {
     /// State variable (unit X) and coefficients in °/X for the roll axis.
-    pub roll: Option<(StateVariable, [f64; 3])>,
+    pub roll: Option<(SteeringVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the yaw axis.
-    pub yaw: Option<(StateVariable, [f64; 3])>,
+    pub yaw: Option<(SteeringVariable, [f64; 3])>,
     /// State variable (unit X) and coefficients in °/X for the pitch axis.
-    pub pitch: Option<(StateVariable, [f64; 3])>,
+    pub pitch: Option<(SteeringVariable, [f64; 3])>,
 }
 
 /// Deserializes a field which is present in the configuration file, where

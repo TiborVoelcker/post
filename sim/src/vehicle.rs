@@ -2,7 +2,7 @@
 //! regarding the vehicle.
 
 use crate::config::VehicleConfig;
-use crate::state::State;
+use crate::state::AttitudeState;
 use crate::utils::constants::STD_GRAVITY;
 use crate::utils::Table;
 use nalgebra::{vector, Vector3};
@@ -193,11 +193,9 @@ impl Vehicle {
 
     /// Calculates the aerodynamic force on the vehicle.
     ///
-    /// The function requires the complete state, as the aerodynamic
-    /// coefficients are calculated with tables, which can take any state
-    /// variable as input. An empty table evaluates to NaN, which means that
-    /// there is no force in its direction.
-    pub fn aero_force(&self, state: &State) -> Vector3<f64> {
+    /// The aerodynamic coefficients are calculated with tables. An empty table
+    /// evaluates to NaN, which means that there is no force in its direction.
+    pub fn aero_force(&self, state: &AttitudeState) -> Vector3<f64> {
         // Without dynamic pressure there is no force, and the mach number might
         // not be defined
         if state.dynamic_pressure == 0. {
@@ -205,7 +203,7 @@ impl Vehicle {
         }
 
         let coefficient = |table: &Table| {
-            let value = table.at_state(state);
+            let value = table.at(state);
             if value.is_nan() {
                 0.
             } else {
@@ -277,7 +275,7 @@ mod tests {
                 .unwrap(),
             ..Default::default()
         };
-        let state = State {
+        let state = AttitudeState {
             dynamic_pressure: 100.,
             ..Default::default()
         };
@@ -341,17 +339,16 @@ mod tests {
                 max_relative = TOLERANCE
             );
 
-            let state = State {
-                alpha: data_point.alpha.to_radians(),
+            let state = AttitudeState {
                 mach_number: data_point.mach_number,
-                aero_force_body: data_point.aero_force,
                 dynamic_pressure: data_point.dynamic_pressure,
+                alpha: data_point.alpha.to_radians(),
                 ..Default::default()
             };
 
             assert_relative_eq!(
                 vehicle.aero_force(&state),
-                state.aero_force_body,
+                data_point.aero_force,
                 max_relative = TOLERANCE
             );
 

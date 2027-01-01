@@ -19,10 +19,10 @@ mod utils;
 mod vehicle;
 
 pub use error::{PhaseError, SimulationError};
+pub use state::FullState as State;
 
 use config::PhaseConfig;
 use phase::Phase;
-use state::State;
 use std::{error::Error, fs::File, io::BufReader, path::Path};
 
 /// Represents the simulation.

@@ -525,12 +525,14 @@ polynomial of the form \[
 phase. For later phases, it is initialized as the last Euler angle of
 the previous phase. This is done to avoid jumps in the orientation.
 
-The variable \(y\) is any simulation variable. Following variables are
-defined:
+The variable \(y\) is one of the flight condition variables below.
 
 \paragraph{Simulation Variables}
 
+The simulation variables are calculated in the order of the three groups below.
+
 \begin{longtable}{l l}
+  \multicolumn{2}{l}{\textbf{Flight conditions}}                                   \\*
   \json{"time"}                         & Simulation time                          \\
   \json{"time_since_event"}             & Time since the last event                \\
   \json{"position1"}                    & Inertial position                        \\
@@ -565,14 +567,47 @@ defined:
   \json{"density"}                      & Atmosphere density                       \\
   \json{"mach_number"}                  & Vehicle mach number                      \\
   \json{"dynamic_pressure"}             & Dynamic pressure                         \\
+                                        &                                          \\
+  \multicolumn{2}{l}{\textbf{Attitude}}                                            \\*
   \json{"alpha"}                        & Angle of attack                          \\
   \json{"euler_angles_roll"}            & Roll angle with respect to launch frame  \\
   \json{"euler_angles_yaw"}             & Yaw angle with respect to launch frame   \\
   \json{"euler_angles_pitch"}           & Pitch angle with respect to launch frame \\
+                                        &                                          \\
+  \multicolumn{2}{l}{\textbf{Dynamics}}                                            \\*
+  \json{"acceleration1"}                & Inertial acceleration                    \\
+  \json{"acceleration2"}                &                                          \\
+  \json{"acceleration3"}                &                                          \\
+  \json{"acceleration_norm"}            & Total inertial acceleration              \\
+  \json{"thrust_force_body1"}           & Thrust force in body frame               \\
+  \json{"thrust_force_body2"}           &                                          \\
+  \json{"thrust_force_body3"}           &                                          \\
+  \json{"thrust_force_body_norm"}       & Total thrust force                       \\
+  \json{"aero_force_body1"}             & Aerodynamic force in body frame          \\
+  \json{"aero_force_body2"}             &                                          \\
+  \json{"aero_force_body3"}             &                                          \\
+  \json{"aero_force_body_norm"}         & Total aerodynamic force                  \\
+  \json{"vehicle_acceleration_body1"}   & Sensed acceleration\footnote{Acceleration due to thrust and aerodynamic forces.} in body frame \\
+  \json{"vehicle_acceleration_body2"}   &                                          \\
+  \json{"vehicle_acceleration_body3"}   &                                          \\
+  \json{"vehicle_acceleration_body_norm"} & Total sensed acceleration               \\
+  \json{"massflow"}                     & Propellant mass flow                     \\
+  \json{"throttle"}                     & Throttle setting                         \\
 \end{longtable}
 
-\textbf{Important:} The values \json{"alpha"} and \json{"euler_angles_*"} are not available
-for steering, as they are not computed yet. If chosen, they will return zero (see \cref{existing-issues}).
+The steering calculates the attitude, and the tables are used to calculate the forces.
+
+If the steering used e.g. the acceleration as input, it would depend on its own output. Such algebraic loops
+are prevented with \emph{strict ordering}, where each calculation can only use variables in the groups before it:
+
+\begin{itemize}
+  \item Steering can use the flight conditions as input.
+  \item Tables can use the flight conditions and the attitude.
+  \item End criteria can use all variables.
+\end{itemize}
+
+This is stricter than the original program, which allows any variable and most
+likely used old values if they were not calculated yet.
 
 \paragraph{Aerodynamic coefficients}
 
@@ -588,8 +623,8 @@ Aerodynamic coefficients are input as tables, which can have any number of dimen
  }
 \end{lstlisting}
 
-Each entry in \json{"vars"} is one dimension. It consists of a simulation variable (defined above)
-and its values, which need to be in ascending order.
+Each entry in \json{"vars"} is one dimension. It consists of a simulation variable (defined
+above, except for the dynamics) and its values, which need to be in ascending order.
 
 The arrays in \json{"data"} are nested once per variable: A 1D table uses an array, a 2D table an
 array of arrays, and so on. The outermost array belongs to the first variable. For example, this
@@ -840,8 +875,6 @@ To read more about the code of the project, visit the
   \item Thrust is generated even when propellant was consumed
   \item Bad performance due to writing to stdout, unnecessary cloning or passing
         by value
-  \item The state variable inputs allow any state variable. But when steering or
-        aerodynamic forces are calculated, not all state variables are calculated yet.
 \end{itemize}
 
 \paragraph{Planned Changes and Features}\label{planned-changes-and-features}

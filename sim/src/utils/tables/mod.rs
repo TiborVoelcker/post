@@ -3,7 +3,7 @@
 mod deserialization;
 mod linear_interpolation;
 
-use crate::state::{State, StateVariable};
+use crate::state::{AttitudeState, TableVariable};
 use serde::Deserialize;
 use std::{default, fmt::Debug};
 
@@ -13,7 +13,7 @@ use std::{default, fmt::Debug};
 pub struct Table {
     /// The state variables and their bases to interpolate with. Each one is a
     /// dimension of the table.
-    vars: Vec<(StateVariable, Box<[f64]>)>,
+    vars: Vec<(TableVariable, Box<[f64]>)>,
     /// The table data. It is nested once per state variable, starting with the
     /// first one. Each array must have the same length as the bases of its
     /// state variable.
@@ -38,8 +38,8 @@ impl default::Default for TableData {
 
 impl Table {
     /// Retrieves a value from the table by interpolating based on the
-    /// specified variables in the given state.
-    pub fn at_state(&self, state: &State) -> f64 {
+    /// specified variables.
+    pub fn at(&self, state: &AttitudeState) -> f64 {
         match self.interpolator {
             Interpolator::Linear => {
                 let (at, bases): (Vec<_>, Vec<_>) = self
@@ -110,7 +110,7 @@ mod init {
     /// with the remaining ones. The bases must be sorted, and the data must
     /// have the same length and be nested once per state variable.
     fn validate(
-        vars: &[(StateVariable, Box<[f64]>)],
+        vars: &[(TableVariable, Box<[f64]>)],
         data: &TableData,
     ) -> Result<(), TableInitError> {
         let Some(((_, bases), inner_vars)) = vars.split_first() else {
@@ -149,7 +149,7 @@ mod init {
         /// arrays in the state variables are sorted, and their lengths match
         /// the corresponding one in the `"data"` field.
         pub fn try_new(
-            vars: Vec<(StateVariable, Box<[f64]>)>,
+            vars: Vec<(TableVariable, Box<[f64]>)>,
             data: TableData,
             interpolator: Interpolator,
         ) -> Result<Self, TableInitError> {
@@ -172,7 +172,7 @@ mod init {
         #[test]
         fn not_sorted() {
             let result = Table::try_new(
-                vec![(StateVariable::Time, [0., 0.].into())],
+                vec![(TableVariable::Time, [0., 0.].into())],
                 TableData::Values([10., 20.].into()),
                 Interpolator::default(),
             )
@@ -184,7 +184,7 @@ mod init {
         #[test]
         fn invalid_length() {
             let result = Table::try_new(
-                vec![(StateVariable::Time, [0., 1.].into())],
+                vec![(TableVariable::Time, [0., 1.].into())],
                 TableData::Values([10., 20., 30.].into()),
                 Interpolator::default(),
             )
@@ -197,8 +197,8 @@ mod init {
         fn invalid_dimension() {
             let result = Table::try_new(
                 vec![
-                    (StateVariable::Time, [0., 1.].into()),
-                    (StateVariable::Mass, [0., 1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
+                    (TableVariable::Mass, [0., 1.].into()),
                 ],
                 TableData::Values([10., 20.].into()),
                 Interpolator::default(),
@@ -212,8 +212,8 @@ mod init {
         fn not_sorted_2d_x() {
             let result = Table::try_new(
                 vec![
-                    (StateVariable::Time, [0., -1.].into()),
-                    (StateVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., -1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
                 ],
                 TableData::Table(
                     [
@@ -233,8 +233,8 @@ mod init {
         fn not_sorted_2d_y() {
             let result = Table::try_new(
                 vec![
-                    (StateVariable::Time, [0., 1.].into()),
-                    (StateVariable::Time, [0., 0.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., 0.].into()),
                 ],
                 TableData::Table(
                     [
@@ -254,8 +254,8 @@ mod init {
         fn invalid_length_2d_x() {
             let result = Table::try_new(
                 vec![
-                    (StateVariable::Time, [0., 1.].into()),
-                    (StateVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
                 ],
                 TableData::Table(
                     [
@@ -276,8 +276,8 @@ mod init {
         fn invalid_length_2d_y() {
             let result = Table::try_new(
                 vec![
-                    (StateVariable::Time, [0., 1.].into()),
-                    (StateVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
                 ],
                 TableData::Table(
                     [
@@ -297,9 +297,9 @@ mod init {
         fn invalid_length_3d_z() {
             let result = Table::try_new(
                 vec![
-                    (StateVariable::Time, [0.].into()),
-                    (StateVariable::Time, [0., 1.].into()),
-                    (StateVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
+                    (TableVariable::Time, [0., 1.].into()),
                 ],
                 TableData::Table(
                     [TableData::Table(

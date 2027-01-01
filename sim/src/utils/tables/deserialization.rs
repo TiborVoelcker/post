@@ -10,7 +10,7 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableUnchecked {
-    vars: Vec<(StateVariable, Box<[f64]>)>,
+    vars: Vec<(TableVariable, Box<[f64]>)>,
     data: TableData,
     #[serde(default)]
     interpolator: Interpolator,
@@ -42,7 +42,7 @@ mod tests {
         assert_eq!(
             table,
             Table::try_new(
-                vec![(StateVariable::Time, [].into())],
+                vec![(TableVariable::Time, [].into())],
                 TableData::Values([].into()),
                 Interpolator::Linear
             )
@@ -70,7 +70,7 @@ mod tests {
         assert_eq!(
             table,
             Table::try_new(
-                vec![(StateVariable::Time, [0.].into())],
+                vec![(TableVariable::Time, [0.].into())],
                 TableData::Values([1.].into()),
                 Interpolator::Linear
             )
@@ -87,8 +87,8 @@ mod tests {
             table,
             Table::try_new(
                 vec![
-                    (StateVariable::Time, [0.].into()),
-                    (StateVariable::Mass, [0.].into())
+                    (TableVariable::Time, [0.].into()),
+                    (TableVariable::Mass, [0.].into())
                 ],
                 TableData::Table([TableData::Values([1.].into())].into()),
                 Interpolator::Linear
@@ -106,9 +106,9 @@ mod tests {
             table,
             Table::try_new(
                 vec![
-                    (StateVariable::Time, [0.].into()),
-                    (StateVariable::Mass, [0., 1.].into()),
-                    (StateVariable::Altitude, [0.].into()),
+                    (TableVariable::Time, [0.].into()),
+                    (TableVariable::Mass, [0., 1.].into()),
+                    (TableVariable::Altitude, [0.].into()),
                 ],
                 TableData::Table(
                     [TableData::Table(
