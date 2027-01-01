@@ -15,9 +15,9 @@
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
 
-/// Defines the steps of the state. `B = A + Group { ... }` defines the struct
-/// `Group` with its fields, and the struct `B` with the fields of `A` and `Group`.
-/// `a.with(group)` creates `B`.
+/// Defines the steps of the state. `B = A + Extension { ... }` defines the struct
+/// `Extension` with its fields, and the struct `B` with the fields of `A` and
+/// `Extension`. `a.with(extension)` creates `B`.
 macro_rules! states {
     // Defines a struct
     (@struct $(#[$attribute:meta])* $name:ident {
@@ -34,16 +34,16 @@ macro_rules! states {
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
         $(#[$attribute:meta])*
-        $new:ident = $old:ident + $group:ident {
+        $new:ident = $old:ident + $extension:ident {
             $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
         }
         $($rest:tt)*
     ) => {
-        states!(@struct $(#[$attribute])* $group {
+        states!(@struct $(#[$attribute])* $extension {
             $($(#[$field_attribute])* $field: $type,)*
         });
         states!(@struct
-            #[doc = concat!("The [`", stringify!($old), "`] with the [`", stringify!($group), "`].")]
+            #[doc = concat!("The [`", stringify!($old), "`] with the [`", stringify!($extension), "`].")]
             $new {
                 $($(#[$old_attribute])* $old_field: $old_type,)*
                 $($(#[$field_attribute])* $field: $type,)*
@@ -52,10 +52,10 @@ macro_rules! states {
 
         impl $old {
             /// Adds the variables of the next step.
-            pub fn with(&self, group: $group) -> $new {
+            pub fn with(&self, extension: $extension) -> $new {
                 $new {
                     $($old_field: self.$old_field,)*
-                    $($field: group.$field,)*
+                    $($field: extension.$field,)*
                 }
             }
         }
