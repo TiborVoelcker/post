@@ -15,9 +15,9 @@
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
 
-/// Defines the steps of the state. `B = A.with_b { ... }` defines the struct `B`
-/// with the fields of `A` and the new ones. `a.with_b(...)` creates `B` from the
-/// values of the new fields.
+/// Defines the steps of the state. `B = A.with_group(Group { ... })` defines the
+/// struct `Group` with the new fields, and the struct `B` with the fields of `A`
+/// and `Group`. `a.with_group(group)` creates `B`.
 macro_rules! states {
     // Defines a struct
     (@struct $(#[$attribute:meta])* $name:ident {
@@ -34,22 +34,28 @@ macro_rules! states {
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
         $(#[$attribute:meta])*
-        $new:ident = $old:ident.$with:ident {
+        $new:ident = $old:ident.$with:ident($group:ident {
             $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
-        }
+        })
         $($rest:tt)*
     ) => {
-        states!(@struct $(#[$attribute])* $new {
-            $($(#[$old_attribute])* $old_field: $old_type,)*
+        states!(@struct $(#[$attribute])* $group {
             $($(#[$field_attribute])* $field: $type,)*
         });
+        states!(@struct
+            #[doc = concat!("The [`", stringify!($old), "`] with the [`", stringify!($group), "`].")]
+            $new {
+                $($(#[$old_attribute])* $old_field: $old_type,)*
+                $($(#[$field_attribute])* $field: $type,)*
+            }
+        );
 
         impl $old {
             /// Adds the variables of the next step.
-            pub fn $with(&self, $($field: $type,)*) -> $new {
+            pub fn $with(&self, group: $group) -> $new {
                 $new {
                     $($old_field: self.$old_field,)*
-                    $($field,)*
+                    $($field: group.$field,)*
                 }
             }
         }
@@ -82,8 +88,8 @@ states! {
         mass: f64,
     }
 
-    /// Adds the variables relative to the planet, and the propellant.
-    PlanetState = InertialState.with_planet_conditions {
+    /// The variables relative to the planet, and the propellant.
+    PlanetState = InertialState.with_planet_conditions(PlanetConditions {
         /// Remaining propellant mass in kg.
         propellant_mass: f64,
         /// Planet-relative position in m.
@@ -96,10 +102,10 @@ states! {
         altitude_geopotential: f64,
         /// Acceleration due to gravity in m/s^2.
         gravity_acceleration: Vector3<f64>,
-    }
+    })
 
-    /// Adds the atmospheric conditions.
-    AtmosphericState = PlanetState.with_atmospheric_conditions {
+    /// The atmospheric conditions.
+    AtmosphericState = PlanetState.with_atmospheric_conditions(AtmosphericConditions {
         /// Velocity with respect to the atmosphere in m/s.
         velocity_atmosphere: Vector3<f64>,
         /// Atmospheric temperature in K.
@@ -112,18 +118,18 @@ states! {
         mach_number: f64,
         /// Dynamic pressure in Pa.
         dynamic_pressure: f64,
-    }
+    })
 
-    /// Adds the attitude of the vehicle, which is calculated by the steering.
-    AttitudeState = AtmosphericState.with_attitude {
+    /// The attitude of the vehicle, which is calculated by the steering.
+    AttitudeState = AtmosphericState.with_attitude(Attitude {
         /// Euler-angles in rad in the order: Roll, Yaw, Pitch
         euler_angles: [f64; 3],
         /// Angle-of-attack in rad.
         alpha: f64,
-    }
+    })
 
-    /// Adds the forces on the vehicle, and the resulting acceleration.
-    FullState = AttitudeState.with_dynamics {
+    /// The forces on the vehicle, and the resulting acceleration.
+    FullState = AttitudeState.with_dynamics(Dynamics {
         /// Aerodynamic force in body frame in N.
         aero_force_body: Vector3<f64>,
         /// Engine throttle setting
@@ -136,7 +142,7 @@ states! {
         vehicle_acceleration_body: Vector3<f64>,
         /// Inertial acceleration in m/s^2.
         acceleration: Vector3<f64>,
-    }
+    })
 }
 
 impl InertialState {
