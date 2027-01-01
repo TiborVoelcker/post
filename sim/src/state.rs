@@ -15,9 +15,9 @@
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
 
-/// Defines the steps of the state. `B = A + Group { ... }` defines the struct
-/// `Group` with its fields, and the struct `B` with the fields of `A` and `Group`.
-/// `a.with(group)` creates `B`.
+/// Defines the steps of the state. `B = A + { ... }` defines the struct `B` with
+/// the fields of `A` and the new ones. `a.with(...)` creates `B` from the values
+/// of the new fields.
 macro_rules! states {
     // Defines a struct
     (@struct $(#[$attribute:meta])* $name:ident {
@@ -34,28 +34,22 @@ macro_rules! states {
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
         $(#[$attribute:meta])*
-        $new:ident = $old:ident + $group:ident {
+        $new:ident = $old:ident + {
             $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
         }
         $($rest:tt)*
     ) => {
-        states!(@struct $(#[$attribute])* $group {
+        states!(@struct $(#[$attribute])* $new {
+            $($(#[$old_attribute])* $old_field: $old_type,)*
             $($(#[$field_attribute])* $field: $type,)*
         });
-        states!(@struct
-            #[doc = concat!("The [`", stringify!($old), "`] with the [`", stringify!($group), "`].")]
-            $new {
-                $($(#[$old_attribute])* $old_field: $old_type,)*
-                $($(#[$field_attribute])* $field: $type,)*
-            }
-        );
 
         impl $old {
             /// Adds the variables of the next step.
-            pub fn with(&self, group: $group) -> $new {
+            pub fn with(&self, $($field: $type,)*) -> $new {
                 $new {
                     $($old_field: self.$old_field,)*
-                    $($field: group.$field,)*
+                    $($field,)*
                 }
             }
         }
@@ -88,8 +82,8 @@ states! {
         mass: f64,
     }
 
-    /// The variables relative to the planet, and the propellant.
-    PlanetState = InertialState + PlanetConditions {
+    /// Adds the variables relative to the planet, and the propellant.
+    PlanetState = InertialState + {
         /// Remaining propellant mass in kg.
         propellant_mass: f64,
         /// Planet-relative position in m.
@@ -104,8 +98,8 @@ states! {
         gravity_acceleration: Vector3<f64>,
     }
 
-    /// The atmospheric conditions.
-    AtmosphericState = PlanetState + AtmosphericConditions {
+    /// Adds the atmospheric conditions.
+    AtmosphericState = PlanetState + {
         /// Velocity with respect to the atmosphere in m/s.
         velocity_atmosphere: Vector3<f64>,
         /// Atmospheric temperature in K.
@@ -120,16 +114,16 @@ states! {
         dynamic_pressure: f64,
     }
 
-    /// The attitude of the vehicle, which is calculated by the steering.
-    AttitudeState = AtmosphericState + Attitude {
+    /// Adds the attitude of the vehicle, which is calculated by the steering.
+    AttitudeState = AtmosphericState + {
         /// Euler-angles in rad in the order: Roll, Yaw, Pitch
         euler_angles: [f64; 3],
         /// Angle-of-attack in rad.
         alpha: f64,
     }
 
-    /// The forces on the vehicle, and the resulting acceleration.
-    State = AttitudeState + Dynamics {
+    /// Adds the forces on the vehicle, and the resulting acceleration.
+    State = AttitudeState + {
         /// Aerodynamic force in body frame in N.
         aero_force_body: Vector3<f64>,
         /// Engine throttle setting

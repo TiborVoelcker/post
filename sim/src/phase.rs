@@ -10,8 +10,7 @@ use crate::error::PhaseError;
 use crate::integration::Integrator;
 use crate::planet::Planet;
 use crate::state::{
-    AtmosphericConditions, AtmosphericState, Attitude, AttitudeState, Dynamics, InertialState,
-    PlanetConditions, PlanetState, State, StateVariable,
+    AtmosphericState, AttitudeState, InertialState, PlanetState, State, StateVariable,
 };
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
@@ -71,38 +70,49 @@ impl Phase {
     /// Calculates the variables relative to the planet, and the propellant.
     fn calc_planet_conditions(&self, state: InertialState) -> PlanetState {
         let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
+        let propellant_mass = state.mass - self.vehicle.structure_mass;
+        let position_planet = inertial_to_planet.transform_vector(&state.position);
+        let velocity_planet = self.planet.velocity_planet(state.position, state.velocity);
+        let altitude = self.planet.altitude(state.position);
+        let altitude_geopotential = self.planet.geopotential_altitude(state.position);
+        let gravity_acceleration = self.planet.gravity(state.position);
 
-        state.with(PlanetConditions {
-            propellant_mass: state.mass - self.vehicle.structure_mass,
-            position_planet: inertial_to_planet.transform_vector(&state.position),
-            velocity_planet: self.planet.velocity_planet(state.position, state.velocity),
-            altitude: self.planet.altitude(state.position),
-            altitude_geopotential: self.planet.geopotential_altitude(state.position),
-            gravity_acceleration: self.planet.gravity(state.position),
-        })
+        state.with(
+            propellant_mass,
+            position_planet,
+            velocity_planet,
+            altitude,
+            altitude_geopotential,
+            gravity_acceleration,
+        )
     }
 
     /// Calculates the atmospheric conditions.
     fn calc_atmospheric_conditions(&self, state: PlanetState) -> AtmosphericState {
-        state.with(AtmosphericConditions {
-            velocity_atmosphere: self.atmosphere.velocity_atmosphere(&state),
-            temperature: self.atmosphere.temperature(&state),
-            pressure: self.atmosphere.pressure(&state),
-            density: self.atmosphere.density(&state),
-            mach_number: self.atmosphere.mach_number(&state),
-            dynamic_pressure: self.atmosphere.dynamic_pressure(&state),
-        })
+        let velocity_atmosphere = self.atmosphere.velocity_atmosphere(&state);
+        let temperature = self.atmosphere.temperature(&state);
+        let pressure = self.atmosphere.pressure(&state);
+        let density = self.atmosphere.density(&state);
+        let mach_number = self.atmosphere.mach_number(&state);
+        let dynamic_pressure = self.atmosphere.dynamic_pressure(&state);
+
+        state.with(
+            velocity_atmosphere,
+            temperature,
+            pressure,
+            density,
+            mach_number,
+            dynamic_pressure,
+        )
     }
 
     /// Calculates the attitude with the steering.
     fn calc_attitude(&self, state: AtmosphericState) -> AttitudeState {
         let euler_angles = self.steering.euler_angles(&state);
         let inertial_to_body = inertial_to_body(self.launch, euler_angles);
+        let alpha = Vehicle::alpha(inertial_to_body.transform_vector(&state.velocity_atmosphere));
 
-        state.with(Attitude {
-            euler_angles,
-            alpha: Vehicle::alpha(inertial_to_body.transform_vector(&state.velocity_atmosphere)),
-        })
+        state.with(euler_angles, alpha)
     }
 
     /// Calculates the forces and the resulting acceleration.
@@ -118,6 +128,7 @@ impl Phase {
             aero_force_body,
         );
         let thrust_force_body = self.vehicle.thrust_force(throttle, state.pressure);
+        let massflow = self.vehicle.massflow(throttle);
 
         // Acceleration
         let vehicle_acceleration_body = (aero_force_body + thrust_force_body) / state.mass;
@@ -127,14 +138,14 @@ impl Phase {
             .transform_vector(&vehicle_acceleration_body)
             + state.gravity_acceleration;
 
-        state.with(Dynamics {
+        state.with(
             aero_force_body,
             throttle,
             thrust_force_body,
-            massflow: self.vehicle.massflow(throttle),
+            massflow,
             vehicle_acceleration_body,
             acceleration,
-        })
+        )
     }
 
     /// Difference between the current and the target value of the end criterion.
