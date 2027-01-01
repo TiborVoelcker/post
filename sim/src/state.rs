@@ -15,9 +15,9 @@
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
 
-/// Defines the steps of the state. `B = A + { ... }` defines the struct `B` with
-/// the fields of `A` and the new ones. `a.with(...)` creates `B` from the values
-/// of the new fields.
+/// Defines the steps of the state. `B = A.with_b { ... }` defines the struct `B`
+/// with the fields of `A` and the new ones. `a.with_b(...)` creates `B` from the
+/// values of the new fields.
 macro_rules! states {
     // Defines a struct
     (@struct $(#[$attribute:meta])* $name:ident {
@@ -34,7 +34,7 @@ macro_rules! states {
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
         $(#[$attribute:meta])*
-        $new:ident = $old:ident + {
+        $new:ident = $old:ident.$with:ident {
             $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
         }
         $($rest:tt)*
@@ -46,7 +46,7 @@ macro_rules! states {
 
         impl $old {
             /// Adds the variables of the next step.
-            pub fn with(&self, $($field: $type,)*) -> $new {
+            pub fn $with(&self, $($field: $type,)*) -> $new {
                 $new {
                     $($old_field: self.$old_field,)*
                     $($field,)*
@@ -83,7 +83,7 @@ states! {
     }
 
     /// Adds the variables relative to the planet, and the propellant.
-    PlanetState = InertialState + {
+    PlanetState = InertialState.with_planet_conditions {
         /// Remaining propellant mass in kg.
         propellant_mass: f64,
         /// Planet-relative position in m.
@@ -99,7 +99,7 @@ states! {
     }
 
     /// Adds the atmospheric conditions.
-    AtmosphericState = PlanetState + {
+    AtmosphericState = PlanetState.with_atmospheric_conditions {
         /// Velocity with respect to the atmosphere in m/s.
         velocity_atmosphere: Vector3<f64>,
         /// Atmospheric temperature in K.
@@ -115,7 +115,7 @@ states! {
     }
 
     /// Adds the attitude of the vehicle, which is calculated by the steering.
-    AttitudeState = AtmosphericState + {
+    AttitudeState = AtmosphericState.with_attitude {
         /// Euler-angles in rad in the order: Roll, Yaw, Pitch
         euler_angles: [f64; 3],
         /// Angle-of-attack in rad.
@@ -123,7 +123,7 @@ states! {
     }
 
     /// Adds the forces on the vehicle, and the resulting acceleration.
-    State = AttitudeState + {
+    State = AttitudeState.with_dynamics {
         /// Aerodynamic force in body frame in N.
         aero_force_body: Vector3<f64>,
         /// Engine throttle setting

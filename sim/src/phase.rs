@@ -77,7 +77,7 @@ impl Phase {
         let altitude_geopotential = self.planet.geopotential_altitude(state.position);
         let gravity_acceleration = self.planet.gravity(state.position);
 
-        state.with(
+        state.with_planet_conditions(
             propellant_mass,
             position_planet,
             velocity_planet,
@@ -96,7 +96,7 @@ impl Phase {
         let mach_number = self.atmosphere.mach_number(&state);
         let dynamic_pressure = self.atmosphere.dynamic_pressure(&state);
 
-        state.with(
+        state.with_atmospheric_conditions(
             velocity_atmosphere,
             temperature,
             pressure,
@@ -112,7 +112,7 @@ impl Phase {
         let inertial_to_body = inertial_to_body(self.launch, euler_angles);
         let alpha = Vehicle::alpha(inertial_to_body.transform_vector(&state.velocity_atmosphere));
 
-        state.with(euler_angles, alpha)
+        state.with_attitude(euler_angles, alpha)
     }
 
     /// Calculates the forces and the resulting acceleration.
@@ -138,7 +138,7 @@ impl Phase {
             .transform_vector(&vehicle_acceleration_body)
             + state.gravity_acceleration;
 
-        state.with(
+        state.with_dynamics(
             aero_force_body,
             throttle,
             thrust_force_body,
