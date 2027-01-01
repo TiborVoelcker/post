@@ -71,11 +71,14 @@ impl Phase {
     /// Calculates the variables relative to the planet, and the propellant.
     fn calc_planet_conditions(&self, state: InertialState) -> PlanetState {
         let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
+        let velocity_planet = self.planet.velocity_planet(state.position, state.velocity);
 
         state.with(PlanetConditions {
             propellant_mass: state.mass - self.vehicle.structure_mass,
             position_planet: inertial_to_planet.transform_vector(&state.position),
-            velocity_planet: self.planet.velocity_planet(state.position, state.velocity),
+            velocity_planet,
+            flight_path_angle: Planet::flight_path_angle(state.position, state.velocity),
+            flight_path_angle_planet: Planet::flight_path_angle(state.position, velocity_planet),
             altitude: self.planet.altitude(state.position),
             altitude_geopotential: self.planet.geopotential_altitude(state.position),
             gravity_acceleration: self.planet.gravity(state.position),
@@ -84,8 +87,14 @@ impl Phase {
 
     /// Calculates the atmospheric conditions.
     fn calc_atmospheric_conditions(&self, state: PlanetState) -> AtmosphericState {
+        let velocity_atmosphere = self.atmosphere.velocity_atmosphere(&state);
+
         state.with(AtmosphericConditions {
-            velocity_atmosphere: self.atmosphere.velocity_atmosphere(&state),
+            velocity_atmosphere,
+            flight_path_angle_atmosphere: Planet::flight_path_angle(
+                state.position,
+                velocity_atmosphere,
+            ),
             temperature: self.atmosphere.temperature(&state),
             pressure: self.atmosphere.pressure(&state),
             density: self.atmosphere.density(&state),
@@ -518,6 +527,15 @@ mod tests {
             DATA_POINTS[1].velocity,
             max_relative = 0.001
         );
+
+        // [4, p. 8.B.0.14]. Both are the same, as there is no wind.
+        let state = &phase.state;
+        for angle in [
+            state.flight_path_angle_planet,
+            state.flight_path_angle_atmosphere,
+        ] {
+            assert_relative_eq!(angle, 89.6287597_f64.to_radians(), max_relative = 1e-5);
+        }
     }
 
     #[test]
