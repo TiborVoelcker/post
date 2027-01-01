@@ -525,23 +525,11 @@ polynomial of the form \[
 phase. For later phases, it is initialized as the last Euler angle of
 the previous phase. This is done to avoid jumps in the orientation.
 
-The variable \(y\) is one of the flight conditions below.
+The variable \(y\) is one of the flight condition variables below.
 
 \paragraph{Simulation Variables}
 
-The simulation variables are calculated in the order of the three groups below. The steering
-calculates the attitude, and the tables are used to calculate the forces.
-
-If the steering used the acceleration, both would depend on each other. Such algebraic loops
-are prevented with a strict order, where each calculation can only use the groups before it:
-
-\begin{itemize}
-  \item Steering can use the flight conditions.
-  \item Tables can use the flight conditions and the attitude.
-  \item End criteria can use all variables.
-\end{itemize}
-
-This is stricter than the original program, which allows any variable.
+The simulation variables are calculated in the order of the three groups below.
 
 \begin{longtable}{l l}
   \multicolumn{2}{l}{\textbf{Flight conditions}}                                   \\*
@@ -606,6 +594,20 @@ This is stricter than the original program, which allows any variable.
   \json{"massflow"}                     & Propellant mass flow                     \\
   \json{"throttle"}                     & Throttle setting                         \\
 \end{longtable}
+
+The steering calculates the attitude, and the tables are used to calculate the forces.
+
+If the steering used e.g. the acceleration as input, it would depend on its own output. Such algebraic loops
+are prevented with \emph{strict ordering}, where each calculation can only use variables in the groups before it:
+
+\begin{itemize}
+  \item Steering can use the flight conditions as input.
+  \item Tables can use the flight conditions and the attitude.
+  \item End criteria can use all variables.
+\end{itemize}
+
+This is stricter than the original program, which allows any variable and most
+likely used old values if they were not calculated yet.
 
 \paragraph{Aerodynamic coefficients}
 
