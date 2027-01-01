@@ -203,14 +203,17 @@ impl State {
 /// variable, and its field in the state. Each enum also contains the variables of
 /// the ones before it.
 macro_rules! variables {
-    ({ $($old:tt)* }) => {};
-    ({ $($old:tt)* }
+    // Defines the next enum, and then the remaining ones
+    (@next { $($old:tt)* }) => {};
+    (@next { $($old:tt)* }
         $(#[$attribute:meta])* $enum:ident of $state:ident { $($new:tt)* }
         $($rest:tt)*
     ) => {
         variables!(@enum $(#[$attribute])* $enum of $state { $($old)* $($new)* });
-        variables!({ $($old)* $($new)* } $($rest)*);
+        variables!(@next { $($old)* $($new)* } $($rest)*);
     };
+
+    // Defines an enum
     (@enum $(#[$attribute:meta])* $enum:ident of $state:ident {$(
         $(#[$variable_attribute:meta])*
         $name:ident => $field:ident $([$index:literal])? $(.$method:ident())?,
@@ -231,11 +234,14 @@ macro_rules! variables {
             }
         }
     };
+
+    // Starts without any variables
+    ($($enums:tt)*) => {
+        variables!(@next {} $($enums)*);
+    };
 }
 
 variables! {
-    {}
-
     /// The variables which are available for the steering.
     SteeringVariable of AtmosphericState {
         /// Simulation time

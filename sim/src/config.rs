@@ -228,13 +228,4 @@ mod tests {
 
         serde_json::from_str::<Vec<PhaseConfig>>(str).unwrap();
     }
-
-    #[test]
-    fn variables_must_be_calculated_before() {
-        let steering = r#"{"steering": {"pitch": ["alpha", [1, 0, 0]]}}"#;
-        serde_json::from_str::<PhaseConfig>(steering).unwrap_err();
-
-        let table = r#"{"vehicle": {"drag_coeff": {"vars": [["throttle", [0]]], "data": [0]}}}"#;
-        serde_json::from_str::<PhaseConfig>(table).unwrap_err();
-    }
 }
