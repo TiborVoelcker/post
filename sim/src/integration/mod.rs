@@ -6,7 +6,7 @@
 
 mod runge_kutta;
 
-use crate::state::{InertialState, State};
+use crate::state::{FullState, InertialState};
 use nalgebra::{vector, SVector, Vector2};
 
 /// Represents a generic interpolator. Used to select the desired integration
@@ -19,7 +19,7 @@ pub enum Integrator {
 
 impl Integrator {
     /// Does one integration step. It converts the function `func` from
-    /// `impl Fn(InertialState) -> State` to
+    /// `impl Fn(InertialState) -> FullState` to
     /// `impl Fn(Vector2, Vector7) -> Vector7`, which can then be integrated by
     /// the underlying integrators. The `Vector2` is the two time states, the
     /// `Vector7` is the rest of the inertial state. See [`InertialState::to_vec`]
@@ -28,10 +28,10 @@ impl Integrator {
     /// Then, it calls the underlying integration method.
     pub(crate) fn step(
         &self,
-        func: impl Fn(InertialState) -> State,
+        func: impl Fn(InertialState) -> FullState,
         state: &InertialState,
         stepsize: f64,
-    ) -> State {
+    ) -> FullState {
         // convert states to vectors and back for the translational equations
         let converted_func = |t: Vector2<f64>, s: SVector<f64, 7>| {
             func(InertialState::from_vec(t, s)).to_differentials_vector()

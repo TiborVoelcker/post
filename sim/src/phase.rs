@@ -10,7 +10,7 @@ use crate::error::PhaseError;
 use crate::integration::Integrator;
 use crate::planet::Planet;
 use crate::state::{
-    AtmosphericState, AttitudeState, InertialState, PlanetState, State, StateVariable,
+    AtmosphericState, AttitudeState, FullState, InertialState, PlanetState, StateVariable,
 };
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
@@ -23,7 +23,7 @@ use nalgebra::{vector, Vector3};
 #[derive(Debug, Clone)]
 pub struct Phase {
     /// The current state.
-    pub state: State,
+    pub state: FullState,
     /// The vehicle which is simulated.
     vehicle: Vehicle,
     /// The steering of the vehicle.
@@ -60,7 +60,7 @@ impl Phase {
     /// This function will call all the other functions of the [`Planet`],
     /// [`Vehicle`], [`Atmosphere`] and [`Steering`]. See the different modules
     /// for their methods.
-    fn system(&self, state: InertialState) -> State {
+    fn system(&self, state: InertialState) -> FullState {
         let state = self.calc_planet_conditions(state);
         let state = self.calc_atmospheric_conditions(state);
         let state = self.calc_attitude(state);
@@ -116,7 +116,7 @@ impl Phase {
     }
 
     /// Calculates the forces and the resulting acceleration.
-    fn calc_dynamics(&self, state: AttitudeState) -> State {
+    fn calc_dynamics(&self, state: AttitudeState) -> FullState {
         // Aerodynamic force
         let aero_force_body = self.vehicle.aero_force(&state);
 
@@ -149,12 +149,12 @@ impl Phase {
     }
 
     /// Difference between the current and the target value of the end criterion.
-    fn distance_to_target(&self, state: &State) -> f64 {
+    fn distance_to_target(&self, state: &FullState) -> f64 {
         self.end_criterion.0.get_value(state) - self.end_criterion.1
     }
 
     /// Checks whether the target value is reached within the tolerance.
-    fn target_is_reached(&self, state: &State) -> bool {
+    fn target_is_reached(&self, state: &FullState) -> bool {
         self.distance_to_target(state).abs() < 1e-3
     }
 
@@ -163,7 +163,7 @@ impl Phase {
     ///
     /// A target value which was already passed before the phase started is only
     /// crossed if the variable returns to it.
-    fn target_is_crossed(&self, new_state: &State) -> bool {
+    fn target_is_crossed(&self, new_state: &FullState) -> bool {
         self.distance_to_target(&self.state) * self.distance_to_target(new_state) < 0.
     }
 
@@ -172,7 +172,7 @@ impl Phase {
     ///
     /// It does this by estimating the derivative of the distance to the target
     /// using the change to `new_state`, which is `stepsize` ahead.
-    fn time_to_go(&self, new_state: &State, stepsize: f64) -> f64 {
+    fn time_to_go(&self, new_state: &FullState, stepsize: f64) -> f64 {
         let y_t = self.distance_to_target(&self.state);
         let y_t_1 = self.distance_to_target(new_state);
 
@@ -181,7 +181,7 @@ impl Phase {
 
     /// Integrates the equations of motion for one time step, starting from the
     /// current state.
-    fn integrate(&self, stepsize: f64) -> State {
+    fn integrate(&self, stepsize: f64) -> FullState {
         self.integrator.step(
             |state| self.system(state),
             &self.state.to_inertial(),
@@ -195,7 +195,7 @@ impl Phase {
     /// If a step crosses the target, it is tried again with the step size from
     /// [`Phase::time_to_go`]. Otherwise, the search continues from the new
     /// state.
-    fn find_target(&mut self, mut state: State) -> Result<State, PhaseError> {
+    fn find_target(&mut self, mut state: FullState) -> Result<FullState, PhaseError> {
         let mut stepsize = self.stepsize;
 
         for _ in 0..=MAX_TARGET_TRIES {
@@ -326,7 +326,7 @@ impl Default for Phase {
     /// phase and overwrite its parameters with its configuration.
     fn default() -> Self {
         Self {
-            state: State::default(),
+            state: FullState::default(),
             vehicle: Vehicle::default(),
             max_acceleration: None,
             steering: Steering::default(),

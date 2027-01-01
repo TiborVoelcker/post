@@ -1,6 +1,6 @@
-//! This module defines the [`State`] used throughout the project and the
+//! This module defines the [`FullState`] used throughout the project and the
 //! [`StateVariable`], which is used to retrieve a variable from the
-//! [`State`].
+//! [`FullState`].
 //!
 //! # Algebraic loops
 //! The user chooses the variables for the steering and the tables. This could
@@ -123,7 +123,7 @@ states! {
     }
 
     /// Adds the forces on the vehicle, and the resulting acceleration.
-    State = AttitudeState.with_dynamics {
+    FullState = AttitudeState.with_dynamics {
         /// Aerodynamic force in body frame in N.
         aero_force_body: Vector3<f64>,
         /// Engine throttle setting
@@ -166,7 +166,7 @@ impl InertialState {
     }
 }
 
-impl State {
+impl FullState {
     /// Return only the inertial state.
     pub fn to_inertial(&self) -> InertialState {
         InertialState {
@@ -322,7 +322,7 @@ variables! {
     }
 
     /// All variables, which are available for the end criterion.
-    StateVariable of State {
+    StateVariable of FullState {
         /// Inertial acceleration (X)
         Acceleration1 => acceleration[0],
         /// Inertial acceleration (Y)
