@@ -2,7 +2,7 @@
 //! regarding the vehicle.
 
 use crate::config::VehicleConfig;
-use crate::state::Attitude;
+use crate::state::StateWithAttitude;
 use crate::utils::constants::STD_GRAVITY;
 use crate::utils::Table;
 use nalgebra::{vector, Vector3};
@@ -195,15 +195,15 @@ impl Vehicle {
     ///
     /// The aerodynamic coefficients are calculated with tables. An empty table
     /// evaluates to NaN, which means that there is no force in its direction.
-    pub fn aero_force(&self, attitude: &Attitude) -> Vector3<f64> {
+    pub fn aero_force(&self, state: &StateWithAttitude) -> Vector3<f64> {
         // Without dynamic pressure there is no force, and the mach number might
         // not be defined
-        if attitude.dynamic_pressure == 0. {
+        if state.dynamic_pressure == 0. {
             return Vector3::zeros();
         }
 
         let coefficient = |table: &Table| {
-            let value = table.at(attitude);
+            let value = table.at(state);
             if value.is_nan() {
                 0.
             } else {
@@ -214,10 +214,10 @@ impl Vehicle {
         let cl = coefficient(&self.lift_coeff);
         let cy = coefficient(&self.side_force_coeff);
 
-        let ca = attitude.alpha.cos() * cd - attitude.alpha.sin() * cl;
-        let cn = attitude.alpha.sin() * cd + attitude.alpha.cos() * cl;
+        let ca = state.alpha.cos() * cd - state.alpha.sin() * cl;
+        let cn = state.alpha.sin() * cd + state.alpha.cos() * cl;
 
-        attitude.dynamic_pressure * self.reference_area * vector![-ca, cy, -cn]
+        state.dynamic_pressure * self.reference_area * vector![-ca, cy, -cn]
     }
 }
 
@@ -258,7 +258,6 @@ mod tests {
     use super::*;
     use crate::config::PhaseConfig;
     use crate::example_data::DATA_POINTS;
-    use crate::state::FlightConditions;
     use crate::transformations::inertial_to_body;
     use approx::assert_relative_eq;
 
@@ -276,15 +275,12 @@ mod tests {
                 .unwrap(),
             ..Default::default()
         };
-        let attitude = Attitude {
-            conditions: FlightConditions {
-                dynamic_pressure: 100.,
-                ..Default::default()
-            },
+        let state = StateWithAttitude {
+            dynamic_pressure: 100.,
             ..Default::default()
         };
 
-        assert_eq!(vehicle.aero_force(&attitude), vector![-100., 0., 0.]);
+        assert_eq!(vehicle.aero_force(&state), vector![-100., 0., 0.]);
     }
 
     #[test]
@@ -343,18 +339,15 @@ mod tests {
                 max_relative = TOLERANCE
             );
 
-            let attitude = Attitude {
-                conditions: FlightConditions {
-                    mach_number: data_point.mach_number,
-                    dynamic_pressure: data_point.dynamic_pressure,
-                    ..Default::default()
-                },
+            let state = StateWithAttitude {
+                mach_number: data_point.mach_number,
+                dynamic_pressure: data_point.dynamic_pressure,
                 alpha: data_point.alpha.to_radians(),
                 ..Default::default()
             };
 
             assert_relative_eq!(
-                vehicle.aero_force(&attitude),
+                vehicle.aero_force(&state),
                 data_point.aero_force,
                 max_relative = TOLERANCE
             );

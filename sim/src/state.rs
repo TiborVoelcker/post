@@ -7,116 +7,141 @@
 //! create an algebraic loop: The steering could use the acceleration, which
 //! depends on the forces, which depend on the steering again.
 //!
-//! This is solved with a strict order: [`PrimaryState`], [`FlightConditions`],
-//! [`Attitude`], [`State`]. Each one contains the one before, and is calculated
-//! from it. This way, the compiler makes sure that a calculation only uses what
-//! is already calculated, and the result neither needs values of the last time
-//! step, nor an iteration.
-//!
-//! They implement [`Deref`], so `state.altitude` can be used instead of
-//! `state.attitude.conditions.altitude`.
+//! This is solved with a strict order: The state is built step by step, and each
+//! calculation gets the state with everything that is already calculated. This
+//! way, the compiler checks the order, and the result neither needs values of the
+//! last time step, nor an iteration.
 
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
-use std::ops::Deref;
 
-/// The state which is integrated. Everything else is calculated from it.
-#[derive(Debug, Default, Clone)]
-pub struct PrimaryState {
-    /// Current simulation time in sec.
-    pub time: f64,
-    /// Time since last event in sec.
-    pub time_since_event: f64,
-    /// Inertial position in m.
-    pub position: Vector3<f64>,
-    /// Inertial velocity in m/s.
-    pub velocity: Vector3<f64>,
-    /// Vehicle total mass in kg.
-    pub mass: f64,
+/// Defines the steps of the state. `B = A + Group { ... }` defines the struct
+/// `Group` with its fields, and the struct `B` with the fields of `A` and `Group`.
+/// `a.with(group)` creates `B`.
+macro_rules! states {
+    // Defines a struct
+    (@struct $(#[$attribute:meta])* $name:ident {
+        $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
+    }) => {
+        $(#[$attribute])*
+        #[derive(Debug, Default, Clone)]
+        pub struct $name {
+            $($(#[$field_attribute])* pub $field: $type,)*
+        }
+    };
+
+    // Defines the next step, and then the remaining ones
+    (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
+    (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
+        $(#[$attribute:meta])*
+        $new:ident = $old:ident + $group:ident {
+            $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
+        }
+        $($rest:tt)*
+    ) => {
+        states!(@struct $(#[$attribute])* $group {
+            $($(#[$field_attribute])* $field: $type,)*
+        });
+        states!(@struct
+            #[doc = concat!("The [`", stringify!($old), "`] with the [`", stringify!($group), "`].")]
+            $new {
+                $($(#[$old_attribute])* $old_field: $old_type,)*
+                $($(#[$field_attribute])* $field: $type,)*
+            }
+        );
+
+        impl $old {
+            /// Adds the variables of the next step.
+            pub fn with(&self, group: $group) -> $new {
+                $new {
+                    $($old_field: self.$old_field,)*
+                    $($field: group.$field,)*
+                }
+            }
+        }
+
+        states!(@next {
+            $($(#[$old_attribute])* $old_field: $old_type,)*
+            $($(#[$field_attribute])* $field: $type,)*
+        } $($rest)*);
+    };
+
+    // Defines the first step
+    ($(#[$attribute:meta])* $name:ident { $($fields:tt)* } $($rest:tt)*) => {
+        states!(@struct $(#[$attribute])* $name { $($fields)* });
+        states!(@next { $($fields)* } $($rest)*);
+    };
 }
 
-/// The flight conditions, which do not depend on the attitude of the vehicle.
-#[derive(Debug, Default, Clone)]
-pub struct FlightConditions {
-    /// The state from which the flight conditions are calculated.
-    pub primary: PrimaryState,
-    /// Remaining propellant mass in kg.
-    pub propellant_mass: f64,
-    /// Planet-relative position in m.
-    pub position_planet: Vector3<f64>,
-    /// Velocity with respect to the planet in m/s.
-    pub velocity_planet: Vector3<f64>,
-    /// Altitude above planet's oblate surface in m.
-    pub altitude: f64,
-    /// Geopotential altitude in m (used in atmospheric model).
-    pub altitude_geopotential: f64,
-    /// Acceleration due to gravity in m/s^2.
-    pub gravity_acceleration: Vector3<f64>,
-    /// Velocity with respect to the atmosphere in m/s.
-    pub velocity_atmosphere: Vector3<f64>,
-    /// Atmospheric temperature in K.
-    pub temperature: f64,
-    /// Atmospheric pressure in Pa.
-    pub pressure: f64,
-    /// Atmospheric density in kg/m^3.
-    pub density: f64,
-    /// Vehicle mach number.
-    pub mach_number: f64,
-    /// Dynamic pressure in Pa.
-    pub dynamic_pressure: f64,
-}
-
-/// The attitude of the vehicle, which is calculated by the steering.
-#[derive(Debug, Default, Clone)]
-pub struct Attitude {
-    /// The flight conditions from which the attitude is calculated.
-    pub conditions: FlightConditions,
-    /// Euler-angles in rad in the order: Roll, Yaw, Pitch
-    pub euler_angles: [f64; 3],
-    /// Angle-of-attack in rad.
-    pub alpha: f64,
-}
-
-/// Represents the complete simulation state.
-#[derive(Debug, Default, Clone)]
-pub struct State {
-    /// The attitude from which the forces are calculated.
-    pub attitude: Attitude,
-    /// Aerodynamic force in body frame in N.
-    pub aero_force_body: Vector3<f64>,
-    /// Engine throttle setting
-    pub throttle: f64,
-    /// Thrust force in body frame in N.
-    pub thrust_force_body: Vector3<f64>,
-    /// Propellant mass flow in kg/s.
-    pub massflow: f64,
-    /// "Sensed" acceleration of the vehicle in body frame in m/s^2.
-    pub vehicle_acceleration_body: Vector3<f64>,
-    /// Inertial acceleration in m/s^2.
-    pub acceleration: Vector3<f64>,
-}
-
-impl Deref for FlightConditions {
-    type Target = PrimaryState;
-
-    fn deref(&self) -> &PrimaryState {
-        &self.primary
+states! {
+    /// The state which is integrated. Everything else is calculated from it.
+    PrimaryState {
+        /// Current simulation time in sec.
+        time: f64,
+        /// Time since last event in sec.
+        time_since_event: f64,
+        /// Inertial position in m.
+        position: Vector3<f64>,
+        /// Inertial velocity in m/s.
+        velocity: Vector3<f64>,
+        /// Vehicle total mass in kg.
+        mass: f64,
     }
-}
 
-impl Deref for Attitude {
-    type Target = FlightConditions;
-
-    fn deref(&self) -> &FlightConditions {
-        &self.conditions
+    /// The variables relative to the planet, and the propellant.
+    StateWithPlanet = PrimaryState + PlanetConditions {
+        /// Remaining propellant mass in kg.
+        propellant_mass: f64,
+        /// Planet-relative position in m.
+        position_planet: Vector3<f64>,
+        /// Velocity with respect to the planet in m/s.
+        velocity_planet: Vector3<f64>,
+        /// Altitude above planet's oblate surface in m.
+        altitude: f64,
+        /// Geopotential altitude in m (used in atmospheric model).
+        altitude_geopotential: f64,
+        /// Acceleration due to gravity in m/s^2.
+        gravity_acceleration: Vector3<f64>,
     }
-}
 
-impl Deref for State {
-    type Target = Attitude;
+    /// The atmospheric conditions.
+    StateWithAtmosphere = StateWithPlanet + AtmosphericConditions {
+        /// Velocity with respect to the atmosphere in m/s.
+        velocity_atmosphere: Vector3<f64>,
+        /// Atmospheric temperature in K.
+        temperature: f64,
+        /// Atmospheric pressure in Pa.
+        pressure: f64,
+        /// Atmospheric density in kg/m^3.
+        density: f64,
+        /// Vehicle mach number.
+        mach_number: f64,
+        /// Dynamic pressure in Pa.
+        dynamic_pressure: f64,
+    }
 
-    fn deref(&self) -> &Attitude {
-        &self.attitude
+    /// The attitude of the vehicle, which is calculated by the steering.
+    StateWithAttitude = StateWithAtmosphere + Attitude {
+        /// Euler-angles in rad in the order: Roll, Yaw, Pitch
+        euler_angles: [f64; 3],
+        /// Angle-of-attack in rad.
+        alpha: f64,
+    }
+
+    /// The forces on the vehicle, and the resulting acceleration.
+    State = StateWithAttitude + Dynamics {
+        /// Aerodynamic force in body frame in N.
+        aero_force_body: Vector3<f64>,
+        /// Engine throttle setting
+        throttle: f64,
+        /// Thrust force in body frame in N.
+        thrust_force_body: Vector3<f64>,
+        /// Propellant mass flow in kg/s.
+        massflow: f64,
+        /// "Sensed" acceleration of the vehicle in body frame in m/s^2.
+        vehicle_acceleration_body: Vector3<f64>,
+        /// Inertial acceleration in m/s^2.
+        acceleration: Vector3<f64>,
     }
 }
 
@@ -148,9 +173,15 @@ impl PrimaryState {
 }
 
 impl State {
-    /// The primary state, which can be changed between phases.
-    pub fn primary_mut(&mut self) -> &mut PrimaryState {
-        &mut self.attitude.conditions.primary
+    /// Return only the primary state.
+    pub fn to_primary(&self) -> PrimaryState {
+        PrimaryState {
+            time: self.time,
+            time_since_event: self.time_since_event,
+            position: self.position,
+            velocity: self.velocity,
+            mass: self.mass,
+        }
     }
 
     /// Return a vector of the primary state differentials: velocity,
@@ -168,27 +199,27 @@ impl State {
     }
 }
 
-/// Defines an enum for choosing a variable of `$state`. Each entry is the name of
-/// a variable, and its field in `$state`. The variables of `$parent` are
-/// included.
+/// Defines enums for choosing a variable of a state. Each entry is the name of a
+/// variable, and its field in the state. Each enum also contains the variables of
+/// the ones before it.
 macro_rules! variables {
-    (
-        $(#[$attribute:meta])*
-        $enum:ident of $state:ident $(includes $parent:ident)? {$(
-            $(#[$variable_attribute:meta])*
-            $name:ident => $field:ident $([$index:literal])? $(.$method:ident())?,
-        )*}
+    ({ $($old:tt)* }) => {};
+    ({ $($old:tt)* }
+        $(#[$attribute:meta])* $enum:ident of $state:ident { $($new:tt)* }
+        $($rest:tt)*
     ) => {
-        #[derive(Debug, Copy, Clone, Deserialize, PartialEq)]
+        variables!(@enum $(#[$attribute])* $enum of $state { $($old)* $($new)* });
+        variables!({ $($old)* $($new)* } $($rest)*);
+    };
+    (@enum $(#[$attribute:meta])* $enum:ident of $state:ident {$(
+        $(#[$variable_attribute:meta])*
+        $name:ident => $field:ident $([$index:literal])? $(.$method:ident())?,
+    )*}) => {
         $(#[$attribute])*
+        #[derive(Debug, Default, Copy, Clone, Deserialize, PartialEq)]
         #[serde(rename_all = "snake_case")]
         pub enum $enum {
             $($(#[$variable_attribute])* $name,)*
-            $(
-                /// A variable which is calculated before.
-                #[serde(untagged)]
-                $parent($parent),
-            )?
         }
 
         impl $enum {
@@ -196,25 +227,17 @@ macro_rules! variables {
             pub fn get_value(&self, state: &$state) -> f64 {
                 match self {
                     $(Self::$name => state.$field $([$index])? $(.$method())?,)*
-                    $(Self::$parent(variable) => variable.get_value(state),)?
                 }
             }
         }
-
-        $(
-            impl<T: Into<$parent>> From<T> for $enum {
-                fn from(variable: T) -> Self {
-                    Self::$parent(variable.into())
-                }
-            }
-        )?
     };
 }
 
 variables! {
+    {}
+
     /// The variables which are available for the steering.
-    #[derive(Default)]
-    ConditionVariable of FlightConditions {
+    SteeringVariable of StateWithAtmosphere {
         /// Simulation time
         #[default]
         Time => time,
@@ -285,12 +308,9 @@ variables! {
         /// Dynamic pressure
         DynamicPressure => dynamic_pressure,
     }
-}
 
-variables! {
     /// The variables which are available for the tables.
-    #[serde(expecting = "expected a flight condition or an attitude variable")]
-    AttitudeVariable of Attitude includes ConditionVariable {
+    TableVariable of StateWithAttitude {
         /// Angle of attack
         Alpha => alpha,
         /// Roll angle with respect to launch frame
@@ -300,12 +320,9 @@ variables! {
         /// Pitch angle with respect to launch frame
         EulerAnglesPitch => euler_angles[2],
     }
-}
 
-variables! {
     /// All variables, which are available for the end criterion.
-    #[serde(expecting = "expected a simulation variable")]
-    StateVariable of State includes AttitudeVariable {
+    StateVariable of State {
         /// Inertial acceleration (X)
         Acceleration1 => acceleration[0],
         /// Inertial acceleration (Y)

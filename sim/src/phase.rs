@@ -10,7 +10,8 @@ use crate::error::PhaseError;
 use crate::integration::Integrator;
 use crate::planet::Planet;
 use crate::state::{
-    Attitude, ConditionVariable, FlightConditions, PrimaryState, State, StateVariable,
+    AtmosphericConditions, Attitude, Dynamics, PlanetConditions, PrimaryState, State,
+    StateVariable, StateWithAtmosphere, StateWithAttitude, StateWithPlanet,
 };
 use crate::steering::Steering;
 use crate::transformations::{inertial_to_body, inertial_to_planet};
@@ -60,98 +61,79 @@ impl Phase {
     /// This function will call all the other functions of the [`Planet`],
     /// [`Vehicle`], [`Atmosphere`] and [`Steering`]. See the different modules
     /// for their methods.
-    fn system(&self, primary: PrimaryState) -> State {
-        let conditions = self.calc_flight_conditions(primary);
-        let attitude = self.calc_attitude(conditions);
-        self.calc_forces(attitude)
+    fn system(&self, state: PrimaryState) -> State {
+        let state = state.with(self.calc_planet_conditions(&state));
+        let state = state.with(self.calc_atmospheric_conditions(&state));
+        let state = state.with(self.calc_attitude(&state));
+        state.with(self.calc_dynamics(&state))
     }
 
-    /// Calculates the flight conditions.
-    fn calc_flight_conditions(&self, primary: PrimaryState) -> FlightConditions {
-        // State relative to the planet
-        let inertial_to_planet = inertial_to_planet(primary.time, self.planet.rotation_rate);
-        let position_planet = inertial_to_planet.transform_vector(&primary.position);
-        let velocity_planet = self
-            .planet
-            .velocity_planet(primary.position, primary.velocity);
-        let altitude = self.planet.altitude(primary.position);
-        let altitude_geopotential = self.planet.geopotential_altitude(primary.position);
+    /// Calculates the variables relative to the planet, and the propellant.
+    fn calc_planet_conditions(&self, state: &PrimaryState) -> PlanetConditions {
+        let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
 
-        // Atmospheric data
-        let velocity_atmosphere = self.atmosphere.velocity_atmosphere(velocity_planet);
-        let temperature = self.atmosphere.temperature(altitude_geopotential);
-        let pressure = self.atmosphere.pressure(altitude_geopotential);
-        let density = self.atmosphere.density(altitude_geopotential);
-        let mach_number = self
-            .atmosphere
-            .mach_number(altitude_geopotential, velocity_atmosphere);
-        let dynamic_pressure = self
-            .atmosphere
-            .dynamic_pressure(density, velocity_atmosphere);
+        PlanetConditions {
+            propellant_mass: state.mass - self.vehicle.structure_mass,
+            position_planet: inertial_to_planet.transform_vector(&state.position),
+            velocity_planet: self.planet.velocity_planet(state.position, state.velocity),
+            altitude: self.planet.altitude(state.position),
+            altitude_geopotential: self.planet.geopotential_altitude(state.position),
+            gravity_acceleration: self.planet.gravity(state.position),
+        }
+    }
 
-        FlightConditions {
-            propellant_mass: primary.mass - self.vehicle.structure_mass,
-            position_planet,
-            velocity_planet,
-            altitude,
-            altitude_geopotential,
-            gravity_acceleration: self.planet.gravity(primary.position),
-            velocity_atmosphere,
-            temperature,
-            pressure,
-            density,
-            mach_number,
-            dynamic_pressure,
-            primary,
+    /// Calculates the atmospheric conditions.
+    fn calc_atmospheric_conditions(&self, state: &StateWithPlanet) -> AtmosphericConditions {
+        AtmosphericConditions {
+            velocity_atmosphere: self.atmosphere.velocity_atmosphere(state),
+            temperature: self.atmosphere.temperature(state),
+            pressure: self.atmosphere.pressure(state),
+            density: self.atmosphere.density(state),
+            mach_number: self.atmosphere.mach_number(state),
+            dynamic_pressure: self.atmosphere.dynamic_pressure(state),
         }
     }
 
     /// Calculates the attitude with the steering.
-    fn calc_attitude(&self, conditions: FlightConditions) -> Attitude {
-        let euler_angles = self.steering.euler_angles(&conditions);
+    fn calc_attitude(&self, state: &StateWithAtmosphere) -> Attitude {
+        let euler_angles = self.steering.euler_angles(state);
         let inertial_to_body = inertial_to_body(self.launch, euler_angles);
-        let alpha =
-            Vehicle::alpha(inertial_to_body.transform_vector(&conditions.velocity_atmosphere));
 
         Attitude {
             euler_angles,
-            alpha,
-            conditions,
+            alpha: Vehicle::alpha(inertial_to_body.transform_vector(&state.velocity_atmosphere)),
         }
     }
 
-    /// Calculates the forces and the resulting acceleration, which completes the
-    /// state.
-    fn calc_forces(&self, attitude: Attitude) -> State {
+    /// Calculates the forces and the resulting acceleration.
+    fn calc_dynamics(&self, state: &StateWithAttitude) -> Dynamics {
         // Aerodynamic force
-        let aero_force_body = self.vehicle.aero_force(&attitude);
+        let aero_force_body = self.vehicle.aero_force(state);
 
         // Thrust force
         let throttle = self.vehicle.auto_throttle(
             self.max_acceleration,
-            attitude.mass,
-            attitude.pressure,
+            state.mass,
+            state.pressure,
             aero_force_body,
         );
-        let thrust_force_body = self.vehicle.thrust_force(throttle, attitude.pressure);
-        let massflow = self.vehicle.massflow(throttle);
+        let thrust_force_body = self.vehicle.thrust_force(throttle, state.pressure);
 
         // Acceleration
-        let vehicle_acceleration_body = (aero_force_body + thrust_force_body) / attitude.mass;
-        let inertial_to_body = inertial_to_body(self.launch, attitude.euler_angles);
+        let vehicle_acceleration_body = (aero_force_body + thrust_force_body) / state.mass;
+        let inertial_to_body = inertial_to_body(self.launch, state.euler_angles);
         let acceleration = inertial_to_body
             .transpose()
             .transform_vector(&vehicle_acceleration_body)
-            + attitude.gravity_acceleration;
+            + state.gravity_acceleration;
 
-        State {
+        Dynamics {
             aero_force_body,
             throttle,
             thrust_force_body,
-            massflow,
+            massflow: self.vehicle.massflow(throttle),
             vehicle_acceleration_body,
             acceleration,
-            attitude,
         }
     }
 
@@ -189,8 +171,11 @@ impl Phase {
     /// Integrates the equations of motion for one time step, starting from the
     /// current state.
     fn integrate(&self, stepsize: f64) -> State {
-        self.integrator
-            .step(|primary| self.system(primary), &self.state, stepsize)
+        self.integrator.step(
+            |state| self.system(state),
+            &self.state.to_primary(),
+            stepsize,
+        )
     }
 
     /// Finds the state where the target value is reached, given a `state` which
@@ -222,7 +207,13 @@ impl Phase {
     /// Checks that the state only contains finite numbers, and that the vehicle is
     /// within the altitude limits and has mass left.
     fn check_limits(&self) -> Result<(), PhaseError> {
-        if !self.state.to_vec().iter().all(|x| x.is_finite()) {
+        if !self
+            .state
+            .to_primary()
+            .to_vec()
+            .iter()
+            .all(|x| x.is_finite())
+        {
             return Err(PhaseError::Diverged);
         }
         if self.state.altitude > self.max_altitude {
@@ -299,7 +290,7 @@ impl Phase {
     /// acceleration limit is exceeded.
     pub fn run(&mut self) -> Result<(), PhaseError> {
         // Calculate initial full state
-        self.state = self.system(self.state.primary.clone());
+        self.state = self.system(self.state.to_primary());
 
         self.warn_if_acceleration_exceeded();
         while !self.ended {
@@ -335,7 +326,7 @@ impl Default for Phase {
             stepsize: 1.,
             max_time: 1e10,
             max_altitude: 1e20 * METER_PER_FOOT,
-            end_criterion: (ConditionVariable::TimeSinceEvent.into(), 0.),
+            end_criterion: (StateVariable::TimeSinceEvent, 0.),
             ended: false,
             acceleration_warning: OneTimeWarning::default(),
         }
@@ -370,11 +361,11 @@ impl Phase {
 
             // If structure mass changed, we need to update the state
             if let Some(config) = config.structure_mass {
-                phase.state.primary_mut().mass = phase.state.propellant_mass + config;
+                phase.state.mass = phase.state.propellant_mass + config;
             }
             // If initial propellant mass changed, we need to update the state
             if let Some(config) = config.propellant_mass {
-                phase.state.primary_mut().mass = phase.vehicle.structure_mass + config;
+                phase.state.mass = phase.vehicle.structure_mass + config;
             }
         }
         if let Some(config) = config.max_acceleration {
@@ -417,7 +408,7 @@ impl Phase {
     /// with [`Steering::init`], sets `ended` to false and allows the warnings to be
     /// printed again.
     fn reset(&mut self) {
-        self.state.primary_mut().time_since_event = 0.;
+        self.state.time_since_event = 0.;
         self.steering.init(self.state.euler_angles);
         self.ended = false;
         self.acceleration_warning = OneTimeWarning::default();
@@ -445,14 +436,14 @@ impl Phase {
         let distance_to_surface =
             self.planet.equatorial_radius / f64::sqrt(1. + (k - 1.) * geocentric_lat.sin().powi(2));
 
-        self.state.primary_mut().position = (distance_to_surface + config.altitude)
+        self.state.position = (distance_to_surface + config.altitude)
             * vector![
                 geocentric_lat.cos() * long.cos(),
                 geocentric_lat.cos() * long.sin(),
                 geocentric_lat.sin()
             ];
 
-        self.state.primary_mut().velocity = -self
+        self.state.velocity = -self
             .planet
             .velocity_planet(self.state.position, Vector3::zeros());
 
@@ -465,6 +456,7 @@ mod tests {
     use super::*;
     use crate::config::{PlanetConfig, SteeringConfig};
     use crate::example_data::DATA_POINTS;
+    use crate::state::SteeringVariable;
     use crate::transformations::inertial_to_launch;
     use approx::{assert_abs_diff_eq, assert_relative_eq};
 
@@ -541,9 +533,9 @@ mod tests {
         }
 
         // Set initial state
-        phase.state.primary_mut().mass = DATA_POINTS[2].mass;
-        phase.state.primary_mut().position = DATA_POINTS[2].position;
-        phase.state.primary_mut().velocity = DATA_POINTS[2].velocity;
+        phase.state.mass = DATA_POINTS[2].mass;
+        phase.state.position = DATA_POINTS[2].position;
+        phase.state.velocity = DATA_POINTS[2].velocity;
         phase
             .steering
             .init([0., 0., DATA_POINTS[2].steering_coeffs[0].to_radians()]);
@@ -551,7 +543,7 @@ mod tests {
             roll: None,
             yaw: None,
             pitch: Some((
-                ConditionVariable::TimeSinceEvent,
+                SteeringVariable::TimeSinceEvent,
                 [DATA_POINTS[2].steering_coeffs[1], 0., 0.],
             )),
         });
@@ -590,7 +582,7 @@ mod tests {
         phase.run().unwrap();
 
         phase.vehicle = Vehicle::default(); // without engines
-        phase.end_criterion = (ConditionVariable::Altitude.into(), 100.);
+        phase.end_criterion = (StateVariable::Altitude, 100.);
         phase.reset();
         phase.run().unwrap();
 
@@ -613,7 +605,7 @@ mod tests {
     #[test]
     fn aborts_after_max_time() {
         let mut phase = first_phase();
-        phase.end_criterion = (ConditionVariable::Time.into(), -1.);
+        phase.end_criterion = (StateVariable::Time, -1.);
         phase.max_time = 10.;
 
         let error = PhaseError::MaxTimeReached { max_time: 10. };
@@ -624,7 +616,7 @@ mod tests {
     fn aborts_below_min_altitude() {
         let mut phase = first_phase();
         phase.vehicle = Vehicle::default(); // without engines
-        phase.end_criterion = (ConditionVariable::Time.into(), 1000.);
+        phase.end_criterion = (StateVariable::Time, 1000.);
 
         let result = phase.run();
         assert!(matches!(result, Err(PhaseError::BelowMinAltitude { .. })));
@@ -634,7 +626,7 @@ mod tests {
     fn aborts_without_mass() {
         let mut phase = first_phase();
         phase.max_altitude = f64::INFINITY;
-        phase.end_criterion = (ConditionVariable::VelocityNorm.into(), 30_000.);
+        phase.end_criterion = (StateVariable::VelocityNorm, 30_000.);
 
         assert_eq!(phase.run(), Err(PhaseError::NoMass));
     }
@@ -651,7 +643,7 @@ mod tests {
     #[test]
     fn aborts_when_diverged() {
         let mut phase = first_phase();
-        phase.state.primary_mut().velocity.x = f64::NAN;
+        phase.state.velocity.x = f64::NAN;
 
         assert_eq!(phase.run(), Err(PhaseError::Diverged));
     }
