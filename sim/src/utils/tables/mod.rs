@@ -3,7 +3,7 @@
 mod deserialization;
 mod linear_interpolation;
 
-use crate::state::{StateWithAttitude, TableVariable};
+use crate::state::{AttitudeState, TableVariable};
 use serde::Deserialize;
 use std::{default, fmt::Debug};
 
@@ -39,7 +39,7 @@ impl default::Default for TableData {
 impl Table {
     /// Retrieves a value from the table by interpolating based on the
     /// specified variables.
-    pub fn at(&self, state: &StateWithAttitude) -> f64 {
+    pub fn at(&self, state: &AttitudeState) -> f64 {
         match self.interpolator {
             Interpolator::Linear => {
                 let (at, bases): (Vec<_>, Vec<_>) = self

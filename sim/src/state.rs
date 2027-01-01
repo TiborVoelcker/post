@@ -15,45 +15,67 @@
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
 
-/// Defines the steps of the state. `B = A + { ... }` defines the struct `B` with
-/// the fields of `A` and the new ones. `B { new_field: value, ..a.into() }` creates
-/// a `B` from an `A`.
+/// Defines the steps of the state. `B = A + Group { ... }` defines the struct
+/// `Group` with its fields, and the struct `B` with the fields of `A` and `Group`.
+/// `a.with(group)` creates `B`.
 macro_rules! states {
-    // Defines the next step, and then the remaining ones
-    (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
-    (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
-        $(#[$attribute:meta])* $new:ident = $old:ident + { $($fields:tt)* }
-        $($rest:tt)*
-    ) => {
-        impl From<$old> for $new {
-            fn from(state: $old) -> Self {
-                Self { $($old_field: state.$old_field,)* ..Default::default() }
-            }
-        }
-
-        states!($(#[$attribute])* $new {
-            $($(#[$old_attribute])* $old_field: $old_type,)*
-            $($fields)*
-        } $($rest)*);
-    };
-
-    // Defines a struct, and then the remaining steps
-    ($(#[$attribute:meta])* $name:ident {
+    // Defines a struct
+    (@struct $(#[$attribute:meta])* $name:ident {
         $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
-    } $($rest:tt)*) => {
+    }) => {
         $(#[$attribute])*
         #[derive(Debug, Default, Clone)]
         pub struct $name {
             $($(#[$field_attribute])* pub $field: $type,)*
         }
+    };
 
-        states!(@next { $($(#[$field_attribute])* $field: $type,)* } $($rest)*);
+    // Defines the next step, and then the remaining ones
+    (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
+    (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
+        $(#[$attribute:meta])*
+        $new:ident = $old:ident + $group:ident {
+            $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
+        }
+        $($rest:tt)*
+    ) => {
+        states!(@struct $(#[$attribute])* $group {
+            $($(#[$field_attribute])* $field: $type,)*
+        });
+        states!(@struct
+            #[doc = concat!("The [`", stringify!($old), "`] with the [`", stringify!($group), "`].")]
+            $new {
+                $($(#[$old_attribute])* $old_field: $old_type,)*
+                $($(#[$field_attribute])* $field: $type,)*
+            }
+        );
+
+        impl $old {
+            /// Adds the variables of the next step.
+            pub fn with(&self, group: $group) -> $new {
+                $new {
+                    $($old_field: self.$old_field,)*
+                    $($field: group.$field,)*
+                }
+            }
+        }
+
+        states!(@next {
+            $($(#[$old_attribute])* $old_field: $old_type,)*
+            $($(#[$field_attribute])* $field: $type,)*
+        } $($rest)*);
+    };
+
+    // Defines the first step
+    ($(#[$attribute:meta])* $name:ident { $($fields:tt)* } $($rest:tt)*) => {
+        states!(@struct $(#[$attribute])* $name { $($fields)* });
+        states!(@next { $($fields)* } $($rest)*);
     };
 }
 
 states! {
     /// The state which is integrated. Everything else is calculated from it.
-    PrimaryState {
+    InertialState {
         /// Current simulation time in sec.
         time: f64,
         /// Time since last event in sec.
@@ -67,7 +89,7 @@ states! {
     }
 
     /// The variables relative to the planet, and the propellant.
-    StateWithPlanet = PrimaryState + {
+    PlanetState = InertialState + PlanetConditions {
         /// Remaining propellant mass in kg.
         propellant_mass: f64,
         /// Planet-relative position in m.
@@ -83,7 +105,7 @@ states! {
     }
 
     /// The atmospheric conditions.
-    StateWithAtmosphere = StateWithPlanet + {
+    AtmosphericState = PlanetState + AtmosphericConditions {
         /// Velocity with respect to the atmosphere in m/s.
         velocity_atmosphere: Vector3<f64>,
         /// Atmospheric temperature in K.
@@ -99,7 +121,7 @@ states! {
     }
 
     /// The attitude of the vehicle, which is calculated by the steering.
-    StateWithAttitude = StateWithAtmosphere + {
+    AttitudeState = AtmosphericState + Attitude {
         /// Euler-angles in rad in the order: Roll, Yaw, Pitch
         euler_angles: [f64; 3],
         /// Angle-of-attack in rad.
@@ -107,7 +129,7 @@ states! {
     }
 
     /// The forces on the vehicle, and the resulting acceleration.
-    State = StateWithAttitude + {
+    State = AttitudeState + Dynamics {
         /// Aerodynamic force in body frame in N.
         aero_force_body: Vector3<f64>,
         /// Engine throttle setting
@@ -123,8 +145,8 @@ states! {
     }
 }
 
-impl PrimaryState {
-    /// Create a primary state from a time vector, and a vector of the position,
+impl InertialState {
+    /// Create an inertial state from a time vector, and a vector of the position,
     /// velocity and mass.
     pub fn from_vec(time: Vector2<f64>, state: SVector<f64, 7>) -> Self {
         Self {
@@ -151,9 +173,9 @@ impl PrimaryState {
 }
 
 impl State {
-    /// Return only the primary state.
-    pub fn to_primary(&self) -> PrimaryState {
-        PrimaryState {
+    /// Return only the inertial state.
+    pub fn to_inertial(&self) -> InertialState {
+        InertialState {
             time: self.time,
             time_since_event: self.time_since_event,
             position: self.position,
@@ -162,7 +184,7 @@ impl State {
         }
     }
 
-    /// Return a vector of the primary state differentials: velocity,
+    /// Return a vector of the inertial state differentials: velocity,
     /// acceleration and mass flow.
     pub fn to_differentials_vector(&self) -> SVector<f64, 7> {
         vector![
@@ -215,7 +237,7 @@ variables! {
     {}
 
     /// The variables which are available for the steering.
-    SteeringVariable of StateWithAtmosphere {
+    SteeringVariable of AtmosphericState {
         /// Simulation time
         #[default]
         Time => time,
@@ -288,7 +310,7 @@ variables! {
     }
 
     /// The variables which are available for the tables.
-    TableVariable of StateWithAttitude {
+    TableVariable of AttitudeState {
         /// Angle of attack
         Alpha => alpha,
         /// Roll angle with respect to launch frame

@@ -586,7 +586,7 @@ This is stricter than the original program, which allows any variable.
   \json{"euler_angles_yaw"}             & Yaw angle with respect to launch frame   \\
   \json{"euler_angles_pitch"}           & Pitch angle with respect to launch frame \\
                                         &                                          \\
-  \multicolumn{2}{l}{\textbf{Forces}}                                              \\*
+  \multicolumn{2}{l}{\textbf{Dynamics}}                                            \\*
   \json{"acceleration1"}                & Inertial acceleration                    \\
   \json{"acceleration2"}                &                                          \\
   \json{"acceleration3"}                &                                          \\
@@ -622,7 +622,7 @@ Aerodynamic coefficients are input as tables, which can have any number of dimen
 \end{lstlisting}
 
 Each entry in \json{"vars"} is one dimension. It consists of a simulation variable (defined
-above, except for the forces) and its values, which need to be in ascending order.
+above, except for the dynamics) and its values, which need to be in ascending order.
 
 The arrays in \json{"data"} are nested once per variable: A 1D table uses an array, a 2D table an
 array of arrays, and so on. The outermost array belongs to the first variable. For example, this

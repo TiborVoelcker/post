@@ -4,7 +4,7 @@
 mod standard_atmosphere_1962;
 
 use crate::config::AtmosphereConfig;
-use crate::state::StateWithPlanet;
+use crate::state::PlanetState;
 use nalgebra::Vector3;
 
 /// Represents the atmosphere. If the [`AtmosphereModel`] is set to
@@ -57,7 +57,7 @@ impl Atmosphere {
     /// Get the atmospheric temperature in K.
     ///
     /// Uses the geopotential altitude of the state.
-    pub fn temperature(&self, state: &StateWithPlanet) -> f64 {
+    pub fn temperature(&self, state: &PlanetState) -> f64 {
         match self.model {
             AtmosphereModel::StandardAtmosphere1962 => {
                 standard_atmosphere_1962::temperature(state.altitude_geopotential)
@@ -69,7 +69,7 @@ impl Atmosphere {
     /// Get the atmospheric pressure in Pa.
     ///
     /// Uses the geopotential altitude of the state.
-    pub fn pressure(&self, state: &StateWithPlanet) -> f64 {
+    pub fn pressure(&self, state: &PlanetState) -> f64 {
         match self.model {
             AtmosphereModel::StandardAtmosphere1962 => {
                 standard_atmosphere_1962::pressure(state.altitude_geopotential)
@@ -81,7 +81,7 @@ impl Atmosphere {
     /// Get the atmospheric density in kg/m^3.
     ///
     /// Uses the geopotential altitude of the state.
-    pub fn density(&self, state: &StateWithPlanet) -> f64 {
+    pub fn density(&self, state: &PlanetState) -> f64 {
         match self.model {
             AtmosphereModel::StandardAtmosphere1962 => {
                 standard_atmosphere_1962::density(state.altitude_geopotential)
@@ -93,7 +93,7 @@ impl Atmosphere {
     /// Get the speed of sound in m/s.
     ///
     /// Uses the geopotential altitude of the state.
-    fn speed_of_sound(&self, state: &StateWithPlanet) -> f64 {
+    fn speed_of_sound(&self, state: &PlanetState) -> f64 {
         match self.model {
             AtmosphereModel::StandardAtmosphere1962 => {
                 standard_atmosphere_1962::speed_of_sound(state.altitude_geopotential)
@@ -106,14 +106,14 @@ impl Atmosphere {
     ///
     /// Calculates the speed of sound and the velocity with respect to the
     /// atmosphere.
-    pub fn mach_number(&self, state: &StateWithPlanet) -> f64 {
+    pub fn mach_number(&self, state: &PlanetState) -> f64 {
         self.velocity_atmosphere(state).norm() / self.speed_of_sound(state)
     }
 
     /// Get the dynamic pressure in Pa.
     ///
     /// Calculates the density and the velocity with respect to the atmosphere.
-    pub fn dynamic_pressure(&self, state: &StateWithPlanet) -> f64 {
+    pub fn dynamic_pressure(&self, state: &PlanetState) -> f64 {
         0.5 * self.density(state) * self.velocity_atmosphere(state).norm().powi(2)
     }
 
@@ -121,7 +121,7 @@ impl Atmosphere {
     ///
     /// This is the velocity with respect to the planet minus the static
     /// wind vector.
-    pub fn velocity_atmosphere(&self, state: &StateWithPlanet) -> Vector3<f64> {
+    pub fn velocity_atmosphere(&self, state: &PlanetState) -> Vector3<f64> {
         state.velocity_planet - self.wind
     }
 }
@@ -145,7 +145,7 @@ mod tests {
         for data_point in DATA_POINTS.iter() {
             print!("Testing {} m altitude ... ", data_point.altitude);
 
-            let state = StateWithPlanet {
+            let state = PlanetState {
                 altitude: data_point.altitude,
                 altitude_geopotential: data_point.geopotential_altitude(),
                 velocity_planet: data_point.velocity_planet(),

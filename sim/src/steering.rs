@@ -1,7 +1,7 @@
 //! Defines the [`Steering`] struct which handles the vehicle's orientation.
 
 use crate::config::SteeringConfig;
-use crate::state::{StateWithAtmosphere, SteeringVariable};
+use crate::state::{AtmosphericState, SteeringVariable};
 
 /// Handles the vehicle orientation for each axis.
 ///
@@ -64,7 +64,7 @@ impl Steering {
     /// Calculates the euler angles in rad in the order: Roll, Yaw, Pitch.
     ///
     /// Calls [`Steering::calc_coeff`] for each axis.
-    pub fn euler_angles(&self, state: &StateWithAtmosphere) -> [f64; 3] {
+    pub fn euler_angles(&self, state: &AtmosphericState) -> [f64; 3] {
         [
             Self::calc_coeff(self.roll.0.get_value(state), self.roll.1).to_radians(),
             Self::calc_coeff(self.yaw.0.get_value(state), self.yaw.1).to_radians(),
@@ -101,7 +101,7 @@ mod tests {
                 )),
             });
 
-            let state = StateWithAtmosphere {
+            let state = AtmosphericState {
                 time_since_event: data_point.time_since_event,
                 ..Default::default()
             };

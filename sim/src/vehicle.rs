@@ -2,7 +2,7 @@
 //! regarding the vehicle.
 
 use crate::config::VehicleConfig;
-use crate::state::StateWithAttitude;
+use crate::state::AttitudeState;
 use crate::utils::constants::STD_GRAVITY;
 use crate::utils::Table;
 use nalgebra::{vector, Vector3};
@@ -195,7 +195,7 @@ impl Vehicle {
     ///
     /// The aerodynamic coefficients are calculated with tables. An empty table
     /// evaluates to NaN, which means that there is no force in its direction.
-    pub fn aero_force(&self, state: &StateWithAttitude) -> Vector3<f64> {
+    pub fn aero_force(&self, state: &AttitudeState) -> Vector3<f64> {
         // Without dynamic pressure there is no force, and the mach number might
         // not be defined
         if state.dynamic_pressure == 0. {
@@ -275,7 +275,7 @@ mod tests {
                 .unwrap(),
             ..Default::default()
         };
-        let state = StateWithAttitude {
+        let state = AttitudeState {
             dynamic_pressure: 100.,
             ..Default::default()
         };
@@ -339,7 +339,7 @@ mod tests {
                 max_relative = TOLERANCE
             );
 
-            let state = StateWithAttitude {
+            let state = AttitudeState {
                 mach_number: data_point.mach_number,
                 dynamic_pressure: data_point.dynamic_pressure,
                 alpha: data_point.alpha.to_radians(),
