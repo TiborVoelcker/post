@@ -4,7 +4,7 @@
 //! Most fields are declared as `Option`s, as the values of the previous phase
 //! are used if they are not declared.
 
-use crate::state::StateVariable;
+use crate::state::{StateVariable, VariableGroup};
 use crate::utils::constants::MIN_ALTITUDE;
 use crate::utils::Table;
 use crate::vehicle::Engine;
@@ -136,6 +136,22 @@ pub struct SteeringConfig {
     pub pitch: Option<(StateVariable, [f64; 3])>,
 }
 
+impl SteeringConfig {
+    /// See [`PhaseConfig::validate`].
+    fn validate(&self) -> Result<(), &'static str> {
+        for (variable, _) in [self.roll, self.yaw, self.pitch].iter().flatten() {
+            if variable.group() != VariableGroup::FlightConditions {
+                return Err(
+                    "`steering` can only use the flight conditions, as the attitude and \
+                            the forces are calculated afterwards",
+                );
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// Deserializes a field which is present in the configuration file, where
 /// `null` is a value of its own. Together with `#[serde(default)]`, a missing
 /// field is `None` and `null` is `Some(None)`.
@@ -194,6 +210,9 @@ impl PhaseConfig {
         if let Some(vehicle) = &self.vehicle {
             vehicle.validate()?;
         }
+        if let Some(steering) = &self.steering {
+            steering.validate()?;
+        }
         if let Some(PlanetConfig::Custom {
             equatorial_radius,
             polar_radius,
@@ -227,5 +246,16 @@ mod tests {
         let str = include_str!("../../utils/example.json");
 
         serde_json::from_str::<Vec<PhaseConfig>>(str).unwrap();
+    }
+
+    #[test]
+    fn steering_rejects_attitude() {
+        let config = SteeringConfig {
+            roll: None,
+            yaw: None,
+            pitch: Some((StateVariable::Alpha, [1., 0., 0.])),
+        };
+
+        config.validate().unwrap_err();
     }
 }

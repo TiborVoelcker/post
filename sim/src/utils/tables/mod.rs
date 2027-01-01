@@ -3,7 +3,7 @@
 mod deserialization;
 mod linear_interpolation;
 
-use crate::state::{State, StateVariable};
+use crate::state::{State, StateVariable, VariableGroup};
 use serde::Deserialize;
 use std::{default, fmt::Debug};
 
@@ -127,7 +127,7 @@ mod init {
             return Err(TableInitError::InvalidDimension);
         };
 
-        if !StateVariable::FOR_TABLES.contains(var) {
+        if var.group() == VariableGroup::Forces {
             return Err(TableInitError::UnavailableVariable);
         }
         if !bases.windows(2).all(|w| w[0] < w[1]) {

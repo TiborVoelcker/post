@@ -525,18 +525,23 @@ polynomial of the form \[
 phase. For later phases, it is initialized as the last Euler angle of
 the previous phase. This is done to avoid jumps in the orientation.
 
-The variable \(y\) is any of the simulation variables below.
+The variable \(y\) is one of the flight conditions below.
 
 \paragraph{Simulation Variables}
 
 The simulation variables are calculated in the order of the three groups below. The steering
 calculates the attitude, and the tables are used to calculate the forces.
 
-For steering, the attitude and the forces are the values of the last time step. This delay
-gets smaller with a smaller step size.
+If the steering used the acceleration, both would depend on each other. Such algebraic loops
+are prevented with a strict order, where each calculation can only use the groups before it:
 
-Tables cannot use the forces, which is rejected with an error. This is stricter than the
-original program, which allows any variable.
+\begin{itemize}
+  \item Steering can use the flight conditions.
+  \item Tables can use the flight conditions and the attitude.
+  \item End criteria can use all variables.
+\end{itemize}
+
+This is stricter than the original program, which allows any variable.
 
 \begin{longtable}{l l}
   \multicolumn{2}{l}{\textbf{Flight conditions}}                                   \\*

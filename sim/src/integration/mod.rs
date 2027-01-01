@@ -22,8 +22,7 @@ impl Integrator {
     /// `impl Fn(State) -> State` to `impl Fn(Vector2, Vector7) -> Vector7`,
     /// which can then be integrated by the underlying integrators. The
     /// `Vector2` is the two time states, the `Vector7` is the primary state.
-    /// See [`State::to_primary_vec`] for more information. The rest of the state
-    /// given to `func` are the values of `state`, so of the last time step.
+    /// See [`State::to_primary_vec`] for more information.
     ///
     /// Then, it calls the underlying integration method.
     pub(crate) fn step(
@@ -34,7 +33,7 @@ impl Integrator {
     ) -> State {
         // convert states to vectors and back for the translational equations
         let converted_func = |t: Vector2<f64>, s: SVector<f64, 7>| {
-            func(state.with_primary_vec(t, s)).to_differentials_vector()
+            func(State::from_vec(t, s)).to_differentials_vector()
         };
 
         match self {
@@ -48,7 +47,7 @@ impl Integrator {
                 );
 
                 // Run translational equations again for full state output
-                func(state.with_primary_vec(time_vec, state_vec))
+                func(State::from_vec(time_vec, state_vec))
             }
         }
     }

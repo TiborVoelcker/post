@@ -52,21 +52,20 @@ pub struct Phase {
 }
 
 impl Phase {
-    /// Represents the equations of motion. The input is a state where the primary
-    /// state is set by the integrator, and the rest are the values of the last
-    /// time step. This function overwrites them one after another.
+    /// Represents the equations of motion. The input is a state where only the
+    /// primary state (set by the integrator) is set. This function will slowly
+    /// fill the state incrementally.
     ///
     /// This function will call all the other functions of the [`Planet`],
     /// [`Vehicle`], [`Atmosphere`] and [`Steering`]. See the different modules
     /// for their methods.
     ///
-    /// The steering can use every state variable. If a variable is calculated
-    /// after the steering, it is the value of the last time step, similar to a
-    /// control computer. Tables can only use variables which are calculated
-    /// before them (see [`StateVariable::FOR_TABLES`]).
+    /// The steering and the tables can only use state variables which are
+    /// calculated before them. This prevents algebraic loops (see
+    /// [`VariableGroup`](crate::state::VariableGroup)).
     fn system(&self, mut state: State) -> State {
         // Order of calculation is important, as they are dependent on each other
-        // Faulty order will not raise warnings, but use values of the last time step!
+        // Faulty order will not raise warnings!
 
         // Additional primary state values
         let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
@@ -371,10 +370,6 @@ impl Phase {
         }
 
         phase.reset();
-        if prev_phase.is_none() {
-            // The steering needs the values of a last time step
-            phase.state = phase.system(phase.state.clone());
-        }
         Ok(phase)
     }
 
@@ -577,35 +572,19 @@ mod tests {
         );
     }
 
-    /// The steering of the example only uses the time, so nothing should depend on
-    /// the last time step. If this fails, a variable is used before it is
+    /// If this fails, a variable is used in [`Phase::system`] before it is
     /// calculated.
     #[test]
-    fn only_steering_uses_last_time_step() {
+    fn calculations_only_depend_on_primary_state() {
         let mut phase = first_phase();
         phase.max_acceleration = Some(10.);
         phase.run().unwrap();
 
         let state = phase.state.clone();
         let time = vector![state.time, state.time_since_event];
-        let empty_state = State::default().with_primary_vec(time, state.to_primary_vec());
+        let primary_state = State::from_vec(time, state.to_primary_vec());
 
-        assert_eq!(phase.system(empty_state), phase.system(state));
-    }
-
-    #[test]
-    fn steering_uses_acceleration_of_last_time_step() {
-        let mut phase = first_phase();
-        phase.steering.update_with_config(&SteeringConfig {
-            roll: None,
-            yaw: None,
-            pitch: Some((StateVariable::VehicleAccelerationBodyNorm, [1., 0., 0.])),
-        });
-        let last_acceleration = phase.state.vehicle_acceleration_body.norm();
-        phase.step().unwrap();
-
-        assert!(last_acceleration > 0.);
-        assert_relative_eq!(phase.state.euler_angles[2].to_degrees(), last_acceleration);
+        assert_eq!(phase.system(primary_state), phase.system(state));
     }
 
     #[test]
