@@ -64,9 +64,18 @@ impl Phase {
     /// calculated before them. This prevents algebraic loops (see
     /// [`VariableGroup`](crate::state::VariableGroup)).
     fn system(&self, mut state: State) -> State {
-        // Order of calculation is important, as they are dependent on each other
+        // Order of calculation is important, as they are dependent on each other.
+        // This also applies inside of the functions.
         // Faulty order will not raise warnings!
+        self.calc_flight_conditions(&mut state);
+        self.calc_attitude(&mut state);
+        self.calc_forces(&mut state);
 
+        state
+    }
+
+    /// Calculates the flight conditions.
+    fn calc_flight_conditions(&self, state: &mut State) {
         // Additional primary state values
         let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
         state.position_planet = inertial_to_planet.transform_vector(&state.position);
@@ -79,20 +88,25 @@ impl Phase {
         state.gravity_acceleration = self.planet.gravity(state.position);
 
         // Atmospheric data
-        state.velocity_atmosphere = self.atmosphere.velocity_atmosphere(&state);
-        state.temperature = self.atmosphere.temperature(&state);
-        state.pressure = self.atmosphere.pressure(&state);
-        state.density = self.atmosphere.density(&state);
-        state.mach_number = self.atmosphere.mach_number(&state);
-        state.dynamic_pressure = self.atmosphere.dynamic_pressure(&state);
+        state.velocity_atmosphere = self.atmosphere.velocity_atmosphere(state);
+        state.temperature = self.atmosphere.temperature(state);
+        state.pressure = self.atmosphere.pressure(state);
+        state.density = self.atmosphere.density(state);
+        state.mach_number = self.atmosphere.mach_number(state);
+        state.dynamic_pressure = self.atmosphere.dynamic_pressure(state);
+    }
 
-        // Attitude
-        state.euler_angles = self.steering.euler_angles(&state);
+    /// Calculates the attitude with the steering.
+    fn calc_attitude(&self, state: &mut State) {
+        state.euler_angles = self.steering.euler_angles(state);
         let inertial_to_body = inertial_to_body(self.launch, state.euler_angles);
-
-        // Aerodynamic acceleration
         state.alpha = Vehicle::alpha(inertial_to_body.transform_vector(&state.velocity_atmosphere));
-        state.aero_force_body = self.vehicle.aero_force(&state);
+    }
+
+    /// Calculates the forces and the resulting acceleration.
+    fn calc_forces(&self, state: &mut State) {
+        // Aerodynamic acceleration
+        state.aero_force_body = self.vehicle.aero_force(state);
 
         // Thrust acceleration
         state.throttle = self.vehicle.auto_throttle(
@@ -109,12 +123,11 @@ impl Phase {
             (state.aero_force_body + state.thrust_force_body) / state.mass;
 
         // Acceleration
+        let inertial_to_body = inertial_to_body(self.launch, state.euler_angles);
         state.acceleration = inertial_to_body
             .transpose()
             .transform_vector(&state.vehicle_acceleration_body)
             + state.gravity_acceleration;
-
-        state
     }
 
     /// Difference between the current and the target value of the end criterion.
