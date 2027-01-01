@@ -72,7 +72,7 @@ impl Phase {
     fn calc_planet_conditions(&self, state: InertialState) -> PlanetState {
         let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
 
-        state.with_planet_conditions(PlanetConditions {
+        state.with(PlanetConditions {
             propellant_mass: state.mass - self.vehicle.structure_mass,
             position_planet: inertial_to_planet.transform_vector(&state.position),
             velocity_planet: self.planet.velocity_planet(state.position, state.velocity),
@@ -84,7 +84,7 @@ impl Phase {
 
     /// Calculates the atmospheric conditions.
     fn calc_atmospheric_conditions(&self, state: PlanetState) -> AtmosphericState {
-        state.with_atmospheric_conditions(AtmosphericConditions {
+        state.with(AtmosphericConditions {
             velocity_atmosphere: self.atmosphere.velocity_atmosphere(&state),
             temperature: self.atmosphere.temperature(&state),
             pressure: self.atmosphere.pressure(&state),
@@ -99,7 +99,7 @@ impl Phase {
         let euler_angles = self.steering.euler_angles(&state);
         let inertial_to_body = inertial_to_body(self.launch, euler_angles);
 
-        state.with_attitude(Attitude {
+        state.with(Attitude {
             euler_angles,
             alpha: Vehicle::alpha(inertial_to_body.transform_vector(&state.velocity_atmosphere)),
         })
@@ -127,7 +127,7 @@ impl Phase {
             .transform_vector(&vehicle_acceleration_body)
             + state.gravity_acceleration;
 
-        state.with_dynamics(Dynamics {
+        state.with(Dynamics {
             aero_force_body,
             throttle,
             thrust_force_body,

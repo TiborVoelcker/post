@@ -15,9 +15,9 @@
 use nalgebra::{vector, SVector, Vector2, Vector3};
 use serde::Deserialize;
 
-/// Defines the steps of the state. `B = A.with_group(Group { ... })` defines the
-/// struct `Group` with the new fields, and the struct `B` with the fields of `A`
-/// and `Group`. `a.with_group(group)` creates `B`.
+/// Defines the steps of the state. `B = A + Group { ... }` defines the struct
+/// `Group` with its fields, and the struct `B` with the fields of `A` and `Group`.
+/// `a.with(group)` creates `B`.
 macro_rules! states {
     // Defines a struct
     (@struct $(#[$attribute:meta])* $name:ident {
@@ -34,9 +34,9 @@ macro_rules! states {
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }) => {};
     (@next { $($(#[$old_attribute:meta])* $old_field:ident: $old_type:ty,)* }
         $(#[$attribute:meta])*
-        $new:ident = $old:ident.$with:ident($group:ident {
+        $new:ident = $old:ident + $group:ident {
             $($(#[$field_attribute:meta])* $field:ident: $type:ty,)*
-        })
+        }
         $($rest:tt)*
     ) => {
         states!(@struct $(#[$attribute])* $group {
@@ -52,7 +52,7 @@ macro_rules! states {
 
         impl $old {
             /// Adds the variables of the next step.
-            pub fn $with(&self, group: $group) -> $new {
+            pub fn with(&self, group: $group) -> $new {
                 $new {
                     $($old_field: self.$old_field,)*
                     $($field: group.$field,)*
@@ -89,7 +89,7 @@ states! {
     }
 
     /// The variables relative to the planet, and the propellant.
-    PlanetState = InertialState.with_planet_conditions(PlanetConditions {
+    PlanetState = InertialState + PlanetConditions {
         /// Remaining propellant mass in kg.
         propellant_mass: f64,
         /// Planet-relative position in m.
@@ -102,10 +102,10 @@ states! {
         altitude_geopotential: f64,
         /// Acceleration due to gravity in m/s^2.
         gravity_acceleration: Vector3<f64>,
-    })
+    }
 
     /// The atmospheric conditions.
-    AtmosphericState = PlanetState.with_atmospheric_conditions(AtmosphericConditions {
+    AtmosphericState = PlanetState + AtmosphericConditions {
         /// Velocity with respect to the atmosphere in m/s.
         velocity_atmosphere: Vector3<f64>,
         /// Atmospheric temperature in K.
@@ -118,18 +118,18 @@ states! {
         mach_number: f64,
         /// Dynamic pressure in Pa.
         dynamic_pressure: f64,
-    })
+    }
 
     /// The attitude of the vehicle, which is calculated by the steering.
-    AttitudeState = AtmosphericState.with_attitude(Attitude {
+    AttitudeState = AtmosphericState + Attitude {
         /// Euler-angles in rad in the order: Roll, Yaw, Pitch
         euler_angles: [f64; 3],
         /// Angle-of-attack in rad.
         alpha: f64,
-    })
+    }
 
     /// The forces on the vehicle, and the resulting acceleration.
-    FullState = AttitudeState.with_dynamics(Dynamics {
+    FullState = AttitudeState + Dynamics {
         /// Aerodynamic force in body frame in N.
         aero_force_body: Vector3<f64>,
         /// Engine throttle setting
@@ -142,7 +142,7 @@ states! {
         vehicle_acceleration_body: Vector3<f64>,
         /// Inertial acceleration in m/s^2.
         acceleration: Vector3<f64>,
-    })
+    }
 }
 
 impl InertialState {
