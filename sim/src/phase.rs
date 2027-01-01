@@ -62,14 +62,14 @@ impl Phase {
     /// [`Vehicle`], [`Atmosphere`] and [`Steering`]. See the different modules
     /// for their methods.
     fn system(&self, state: InertialState) -> State {
-        let state = self.calc_planet_state(state);
-        let state = self.calc_atmospheric_state(state);
-        let state = self.calc_attitude_state(state);
-        self.calc_state(state)
+        let state = self.calc_planet_conditions(state);
+        let state = self.calc_atmospheric_conditions(state);
+        let state = self.calc_attitude(state);
+        self.calc_dynamics(state)
     }
 
     /// Calculates the variables relative to the planet, and the propellant.
-    fn calc_planet_state(&self, state: InertialState) -> PlanetState {
+    fn calc_planet_conditions(&self, state: InertialState) -> PlanetState {
         let inertial_to_planet = inertial_to_planet(state.time, self.planet.rotation_rate);
 
         state.with(PlanetConditions {
@@ -83,7 +83,7 @@ impl Phase {
     }
 
     /// Calculates the atmospheric conditions.
-    fn calc_atmospheric_state(&self, state: PlanetState) -> AtmosphericState {
+    fn calc_atmospheric_conditions(&self, state: PlanetState) -> AtmosphericState {
         state.with(AtmosphericConditions {
             velocity_atmosphere: self.atmosphere.velocity_atmosphere(&state),
             temperature: self.atmosphere.temperature(&state),
@@ -95,7 +95,7 @@ impl Phase {
     }
 
     /// Calculates the attitude with the steering.
-    fn calc_attitude_state(&self, state: AtmosphericState) -> AttitudeState {
+    fn calc_attitude(&self, state: AtmosphericState) -> AttitudeState {
         let euler_angles = self.steering.euler_angles(&state);
         let inertial_to_body = inertial_to_body(self.launch, euler_angles);
 
@@ -106,7 +106,7 @@ impl Phase {
     }
 
     /// Calculates the forces and the resulting acceleration.
-    fn calc_state(&self, state: AttitudeState) -> State {
+    fn calc_dynamics(&self, state: AttitudeState) -> State {
         // Aerodynamic force
         let aero_force_body = self.vehicle.aero_force(&state);
 
